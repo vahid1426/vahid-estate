@@ -1,0 +1,2614 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0E6E76">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="املاک وحید">
+<meta name="format-detection" content="telephone=no">
+<meta name="mobile-web-app-capable" content="yes">
+<title>مشاور املاک وحید · دستیار هوشمند ملک</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  [hidden]{display:none !important}
+  html,body{margin:0;padding:0}
+  html{-webkit-text-size-adjust:100%}
+  :root{
+    --bg:#F5EFE2;--bg2:#EDE4D0;--surface:#FFFEFA;--surface2:#FAF5E9;--surface3:#F2EBDA;
+    --ink:#1E2C35;--ink2:#54666F;--ink3:#889690;
+    --brand:#0E6E76;--brand2:#0A4E54;--brandSoft:rgba(14,110,118,.12);--onBrand:#fff;
+    --gold:#B9862C;--goldSoft:#F1E0B2;
+    --line:#E3D9BF;--line2:#EEE5D0;
+    --ok:#3B7D52;--okS:#E3EFE6;
+    --warn:#A9751D;--warnS:#FAEFD7;
+    --bad:#B0453A;--badS:#F7E2DD;
+    --r:18px;--rs:12px;
+    --sh:0 1px 2px rgba(30,44,53,.05),0 12px 28px -16px rgba(30,44,53,.3);
+    --shL:0 24px 70px -26px rgba(10,20,25,.5);
+  }
+  [data-theme="dark"]{
+    --bg:#0E1619;--bg2:#131F23;--surface:#152327;--surface2:#1A2A2F;--surface3:#20333A;
+    --ink:#E9F0EE;--ink2:#A9B8BD;--ink3:#7A8B91;
+    --brand:#2BA6AF;--brand2:#1B7D85;--brandSoft:rgba(43,166,175,.16);--onBrand:#04191B;
+    --gold:#D7A74B;--goldSoft:#3D2F10;
+    --line:#24363C;--line2:#1D2C31;
+    --ok:#5DB173;--okS:#15301F;
+    --warn:#D7A74B;--warnS:#33270F;
+    --bad:#E2796D;--badS:#341A1B;
+    --sh:0 1px 2px rgba(0,0,0,.45),0 12px 28px -16px rgba(0,0,0,.75);
+    --shL:0 24px 70px -26px rgba(0,0,0,.85);
+  }
+  body{
+    background:
+      radial-gradient(900px 480px at 88% -8%, var(--brandSoft), transparent 62%),
+      radial-gradient(700px 420px at -10% 108%, var(--goldSoft), transparent 58%),
+      var(--bg);
+    color:var(--ink);
+    font-family:'Vazirmatn',system-ui,-apple-system,'Segoe UI',sans-serif;
+    font-size:15px;line-height:1.75;
+    -webkit-font-smoothing:antialiased;
+    min-height:100vh;
+    transition:background-color .25s,color .25s;
+  }
+  ::selection{background:var(--brandSoft)}
+  button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit}
+  button{cursor:pointer}
+  :focus-visible{outline:2.5px solid var(--brand);outline-offset:2px;border-radius:8px}
+  .num{font-variant-numeric:tabular-nums}
+
+  /* ============ shell ============ */
+  .shell{display:flex;flex-direction:column-reverse;min-height:100vh}
+  .main{flex:1;min-width:0;max-width:1180px;margin:0 auto;width:100%;
+        padding:calc(16px + env(safe-area-inset-top)) 14px calc(84px + env(safe-area-inset-bottom))}
+  .tabbar{
+    position:fixed;bottom:0;left:0;right:0;z-index:60;
+    background:var(--surface);
+    background:color-mix(in srgb,var(--surface) 92%,transparent);
+    backdrop-filter:saturate(160%) blur(14px);
+    border-top:1px solid var(--line);
+    display:flex;align-items:stretch;justify-content:space-around;
+    padding:6px 8px calc(6px + env(safe-area-inset-bottom));
+  }
+  .tab{
+    flex:1;max-width:150px;border:none;background:transparent;border-radius:14px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+    padding:8px 4px;color:var(--ink3);font-size:11px;font-weight:700;position:relative;
+    transition:color .18s,background .18s;
+  }
+  .tab svg{width:22px;height:22px}
+  .tab.active{color:var(--brand)}
+  .tab.active::after{
+    content:'';position:absolute;top:2px;width:26px;height:3px;border-radius:3px;
+    background:var(--brand);opacity:.9;
+  }
+  .tab em{
+    position:absolute;top:2px;inset-inline-start:12px;background:var(--bad);color:#fff;
+    font-style:normal;font-size:9.5px;font-weight:800;min-width:17px;height:17px;
+    display:flex;align-items:center;justify-content:center;border-radius:9px;padding:0 4px;
+  }
+  @media(min-width:900px){
+    .shell{flex-direction:row}
+    .tabbar{
+      position:sticky;top:0;bottom:auto;height:100vh;width:104px;flex:0 0 104px;
+      flex-direction:column;justify-content:flex-start;gap:6px;padding:18px 10px;
+      border-top:none;border-inline-start:1px solid var(--line);
+    }
+    .tab{width:100%;max-width:none;padding:12px 4px}
+    .tab.active::after{top:auto;bottom:6px}
+    .main{padding:calc(20px + env(safe-area-inset-top)) 26px 60px}
+  }
+
+  /* ============ topbar ============ */
+  .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+  .brand{display:flex;align-items:center;gap:11px;min-width:0}
+  .brand-mark{
+    width:42px;height:42px;flex:0 0 42px;border-radius:13px;
+    background:linear-gradient(145deg,var(--brand),var(--brand2));
+    display:flex;align-items:center;justify-content:center;box-shadow:var(--sh);
+  }
+  .brand-mark svg{width:22px;height:22px;stroke:var(--goldSoft)}
+  .brand-txt{min-width:0}
+  .brand-txt strong{display:block;font-size:15.5px;font-weight:900;letter-spacing:-.01em}
+  .brand-txt small{display:block;color:var(--ink2);font-size:11.5px;font-weight:600}
+  .top-actions{display:flex;gap:8px;flex:0 0 auto}
+  .icon-btn{
+    width:40px;height:40px;border-radius:12px;border:1px solid var(--line);
+    background:var(--surface);color:var(--ink2);
+    display:flex;align-items:center;justify-content:center;transition:.16s;
+  }
+  .icon-btn:hover{color:var(--brand);border-color:var(--brand)}
+  .icon-btn svg{width:19px;height:19px}
+  .icon-btn.sm{width:34px;height:34px;border-radius:10px}
+  .icon-btn.sm svg{width:16px;height:16px}
+  .icon-btn.danger:hover{color:var(--bad);border-color:var(--bad);background:var(--badS)}
+
+  /* ============ views ============ */
+  .view{display:none}
+  .view.active{display:block;animation:up .3s ease both}
+  @keyframes up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  .view-head{margin-bottom:14px}
+  .view-head h2{margin:0 0 4px;font-size:19px;font-weight:900;letter-spacing:-.01em}
+  .view-head p{margin:0;color:var(--ink2);font-size:12.5px;line-height:1.9}
+
+  /* ============ primitives ============ */
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh)}
+  .pad{padding:18px}
+  .row{display:flex;align-items:center}
+  .between{justify-content:space-between}
+  .wrap{flex-wrap:wrap}
+  .gap{gap:10px}
+  .grow{flex:1;min-width:0}
+  .h3{font-size:14px;font-weight:800;margin:0}
+  .sec{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:800;margin:0 0 12px}
+  .sec::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--gold);flex:0 0 7px}
+  .hint{font-size:11.5px;color:var(--ink3);line-height:1.8}
+  .muted{color:var(--ink2)}
+
+  .chips{display:flex;flex-wrap:wrap;gap:7px}
+  .chip{
+    border:1.5px solid var(--line);background:var(--surface2);border-radius:11px;
+    padding:8px 13px;font-size:12.5px;font-weight:700;color:var(--ink2);transition:.15s;
+  }
+  .chip:hover{border-color:var(--brand);color:var(--brand)}
+  .chip.on{background:var(--brand);border-color:var(--brand);color:var(--onBrand)}
+  .chip.mini{padding:5px 10px;font-size:11.5px;border-radius:9px}
+
+  .badge{display:inline-flex;align-items:center;gap:5px;border-radius:8px;padding:3px 9px;font-size:10.5px;font-weight:800;line-height:1.7}
+  .badge.cat{background:var(--goldSoft);color:var(--gold)}
+  .badge.deal{background:var(--brandSoft);color:var(--brand)}
+  .badge.st-active{background:var(--okS);color:var(--ok)}
+  .badge.st-reserved{background:var(--warnS);color:var(--warn)}
+  .badge.st-closed{background:var(--surface3);color:var(--ink2)}
+  .badge.st-expired{background:var(--badS);color:var(--bad)}
+  .badge.soft{background:var(--surface3);color:var(--ink2)}
+
+  .btn{
+    border:1.5px solid transparent;border-radius:12px;padding:11px 16px;
+    font-size:13.5px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    transition:.16s;
+  }
+  .btn svg{width:17px;height:17px;flex:0 0 17px}
+  .btn.brand{background:var(--brand);color:var(--onBrand)}
+  .btn.brand:hover{background:var(--brand2);color:#fff}
+  .btn.ghost{background:var(--surface2);color:var(--ink);border-color:var(--line)}
+  .btn.ghost:hover{border-color:var(--brand);color:var(--brand)}
+  .btn.bad{background:var(--badS);color:var(--bad)}
+  .btn.sm{padding:8px 12px;font-size:12px;border-radius:10px}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn.wide{width:100%}
+
+  /* ============ hero ============ */
+  .hero{
+    position:relative;overflow:hidden;border-radius:var(--r);padding:22px 20px 20px;
+    background:linear-gradient(135deg,var(--brand2) 0%,var(--brand) 88%);color:#fff;
+    box-shadow:var(--shL);margin-bottom:14px;
+  }
+  .hero::after{
+    content:'';position:absolute;inset-inline-start:-60px;bottom:-90px;width:240px;height:240px;border-radius:50%;
+    background:radial-gradient(circle,rgba(240,222,176,.22),transparent 70%);
+  }
+  .hero-eyebrow{font-size:11.5px;font-weight:800;opacity:.8;margin-bottom:4px}
+  .hero h3{margin:0 0 16px;font-size:18px;font-weight:900}
+  .hero-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;position:relative;z-index:1}
+  .hm b{display:block;font-size:21px;font-weight:900;letter-spacing:-.01em}
+  .hm span{font-size:11px;opacity:.85;font-weight:600}
+  .hm{border-inline-start:1px solid rgba(255,255,255,.22);padding-inline-start:12px}
+  .hm:first-child{border-inline-start:none;padding-inline-start:0}
+
+  .kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:14px}
+  @media(min-width:640px){.kpis{grid-template-columns:repeat(4,1fr)}}
+  .kpi{padding:13px 14px}
+  .kpi span{display:block;font-size:11px;color:var(--ink2);font-weight:700;margin-bottom:4px}
+  .kpi b{font-size:17px;font-weight:900;letter-spacing:-.01em}
+  .kpi.neg b{color:var(--bad)}
+  .kpi.pos b{color:var(--ok)}
+
+  /* ============ mic ============ */
+  .mic-stage{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    margin-top:16px;padding:24px 16px 20px;border:1.5px dashed var(--line);
+    border-radius:15px;background:var(--surface2);
+  }
+  .mic-orb{
+    width:86px;height:86px;border-radius:50%;border:none;position:relative;
+    background:radial-gradient(circle at 35% 28%,#1496a0,var(--brand2));
+    display:flex;align-items:center;justify-content:center;color:#fff;
+    box-shadow:0 12px 30px -10px var(--brandSoft);transition:transform .15s;
+  }
+  .mic-orb:active{transform:scale(.96)}
+  .mic-orb svg{width:30px;height:30px;position:relative;z-index:2}
+  .mic-orb.rec{background:radial-gradient(circle at 35% 28%,#dd5a4d,var(--bad));animation:ring 1.5s ease-out infinite}
+  @keyframes ring{
+    0%{box-shadow:0 0 0 0 rgba(176,69,58,.45)}
+    70%{box-shadow:0 0 0 22px rgba(176,69,58,0)}
+    100%{box-shadow:0 0 0 0 rgba(176,69,58,0)}
+  }
+  .wave{display:flex;align-items:flex-end;gap:3px;height:22px;margin-top:14px}
+  .wave span{width:3.5px;border-radius:3px;background:var(--brand);opacity:.3;height:5px;transition:height .12s ease}
+  .wave.live span{opacity:1;background:var(--bad)}
+  .mic-status{margin-top:12px;font-size:12.5px;font-weight:800;color:var(--ink2);text-align:center}
+  .mic-timer{margin-top:3px;font-size:11.5px;color:var(--ink3);font-weight:700}
+  .transcript{
+    margin-top:14px;background:var(--surface);border:1px solid var(--line);border-radius:14px;
+    padding:13px 15px;font-size:13.5px;line-height:2.1;min-height:52px;white-space:pre-wrap;
+  }
+  .transcript.empty{color:var(--ink3);font-size:12.5px}
+  .transcript .interim{color:var(--ink3)}
+  .banner{
+    display:flex;gap:10px;align-items:flex-start;border-radius:13px;padding:12px 14px;
+    font-size:12px;line-height:1.9;margin-bottom:14px;
+  }
+  .banner svg{width:18px;height:18px;flex:0 0 18px;margin-top:2px}
+  .banner.bad{background:var(--badS);color:var(--bad);border:1px solid var(--badS);border:1px solid color-mix(in srgb,var(--bad) 30%,transparent)}
+  .banner.ok{background:var(--okS);color:var(--ok);border:1px solid var(--okS);border:1px solid color-mix(in srgb,var(--ok) 28%,transparent)}
+
+  /* ============ forms ============ */
+  .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+  @media(max-width:620px){.form-grid{grid-template-columns:1fr}}
+  .field{display:flex;flex-direction:column;gap:5px}
+  .field.full{grid-column:1/-1}
+  .field label{font-size:11.5px;font-weight:800;color:var(--ink2);display:flex;align-items:center;gap:5px}
+  .req{color:var(--bad)}
+  .field input,.field select,.field textarea{
+    border:1.5px solid var(--line);border-radius:11px;padding:10px 12px;
+    background:var(--surface);width:100%;transition:.15s;
+  }
+  .field input:focus,.field select:focus,.field textarea:focus{border-color:var(--brand);outline:none}
+  .field textarea{min-height:66px;resize:vertical;line-height:1.9}
+  .chips-input{display:flex;flex-wrap:wrap;gap:6px;padding:8px;border:1.5px solid var(--line);border-radius:11px;background:var(--surface)}
+  .chip-tag{
+    background:var(--brandSoft);color:var(--brand);border-radius:9px;padding:3px 8px;
+    font-size:11.5px;font-weight:800;display:inline-flex;align-items:center;gap:5px;
+  }
+  .chip-tag button{background:none;border:none;color:inherit;font-size:14px;line-height:1;padding:0}
+  .chips-input input{border:none;flex:1;min-width:90px;padding:4px;background:transparent}
+  .chips-input input:focus{outline:none}
+  .kw{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+  .kw span{
+    border:1px dashed var(--line);border-radius:9px;padding:3px 9px;font-size:11px;
+    color:var(--ink2);background:var(--surface2);cursor:pointer;
+  }
+  .kw span:hover{border-color:var(--brand);color:var(--brand)}
+  #photoPreview img{width:100%;max-width:220px;border-radius:12px;margin-top:9px;border:1px solid var(--line)}
+
+  /* ============ property cards ============ */
+  .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(265px,1fr));gap:13px}
+  .pcard{position:relative;padding:14px 14px 12px;overflow:hidden;cursor:pointer;transition:.18s}
+  .pcard:hover{transform:translateY(-2px);box-shadow:var(--shL)}
+  .pcard .tab-id{
+    position:absolute;top:0;inset-inline-start:0;background:var(--brand2);color:#fff;
+    font-size:10.5px;font-weight:900;padding:3px 11px 4px 10px;border-end-start-radius:11px;
+  }
+  .pcard-cover{height:104px;border-radius:12px;overflow:hidden;background:var(--surface3);margin:10px 0 10px}
+  .pcard-cover img{width:100%;height:100%;object-fit:cover}
+  .pcard-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding-top:12px}
+  .pcard-top .badges{display:flex;flex-wrap:wrap;gap:5px}
+  .pcard h4{margin:9px 0 6px;font-size:13.5px;font-weight:800;line-height:1.7;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .pcard-price{font-size:14px;font-weight:900;color:var(--brand);margin-bottom:8px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+  .pcard-price small{font-size:10.5px;font-weight:700;color:var(--ink3)}
+  .meta{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:9px}
+  .meta span{font-size:10.5px;background:var(--surface2);border:1px solid var(--line2);border-radius:8px;padding:2px 8px;color:var(--ink2);font-weight:600}
+  .emks{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:9px}
+  .emks span{font-size:10px;background:var(--brandSoft);color:var(--brand);border-radius:7px;padding:2px 7px;font-weight:700}
+  .pcard-foot{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line2);padding-top:9px;gap:8px}
+  .pcard-foot .own{display:flex;flex-direction:column;gap:1px;min-width:0}
+  .pcard-foot .own b{font-size:11.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pcard-foot .own span{direction:ltr;text-align:right;font-size:11.5px;color:var(--ink2);font-weight:700}
+  .quick{display:flex;gap:6px}
+  .quick a{
+    width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;
+    background:var(--surface2);border:1px solid var(--line);color:var(--ink2);text-decoration:none;
+  }
+  .quick a:hover{border-color:var(--brand);color:var(--brand)}
+  .quick a svg{width:16px;height:16px}
+  .star{color:var(--gold)}
+  .star.off{color:var(--ink3);opacity:.5}
+  .fu-flag{position:absolute;top:0;inset-inline-end:0;font-size:10px;font-weight:900;padding:3px 10px 4px;border-end-end-radius:0;border-start-end-radius:11px}
+  .fu-flag.today{background:var(--warnS);color:var(--warn)}
+  .fu-flag.over{background:var(--badS);color:var(--bad)}
+
+  /* ============ toolbar ============ */
+  .toolbar{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:12px}
+  .searchbox{
+    flex:1;min-width:210px;display:flex;align-items:center;gap:8px;background:var(--surface);
+    border:1.5px solid var(--line);border-radius:13px;padding:9px 13px;
+  }
+  .searchbox:focus-within{border-color:var(--brand)}
+  .searchbox svg{width:17px;height:17px;color:var(--ink3);flex:0 0 17px}
+  .searchbox input{border:none;flex:1;background:transparent;min-width:0}
+  .searchbox input:focus{outline:none}
+  .mic-mini{
+    width:31px;height:31px;border-radius:9px;border:none;background:var(--brandSoft);
+    color:var(--brand2);display:flex;align-items:center;justify-content:center;flex:0 0 31px;
+  }
+  .mic-mini svg{width:15px;height:15px}
+  .mic-mini.on{background:var(--bad);color:#fff}
+  .select{
+    border:1.5px solid var(--line);border-radius:13px;padding:10px 12px;background:var(--surface);
+    font-size:12.5px;font-weight:700;color:var(--ink2);
+  }
+  .filters{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
+  .frow{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+  .frow .lbl{font-size:11px;font-weight:800;color:var(--ink3);flex:0 0 auto}
+  .count{font-size:11.5px;color:var(--ink3);font-weight:700;margin-bottom:9px}
+
+  /* ============ empty ============ */
+  .empty{padding:44px 18px;text-align:center;color:var(--ink3)}
+  .empty svg{width:42px;height:42px;opacity:.4;margin-bottom:10px}
+  .empty p{margin:0 0 12px;font-size:12.5px;line-height:1.9}
+
+  /* ============ finance ============ */
+  .ledger{padding:14px 16px;margin-bottom:11px}
+  .ledger-top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+  .ledger-top h4{margin:0 0 2px;font-size:14px;font-weight:900}
+  .ledger-top p{margin:0;font-size:11.5px;color:var(--ink2);line-height:1.8}
+  .amts{display:flex;gap:14px;flex-wrap:wrap}
+  .amts div{text-align:center}
+  .amts span{display:block;font-size:10px;color:var(--ink3);font-weight:700}
+  .amts b{font-size:13.5px;font-weight:900}
+  .bar{height:7px;border-radius:7px;background:var(--surface3);overflow:hidden;margin:10px 0}
+  .bar > i{display:block;height:100%;background:var(--ok);border-radius:7px;transition:width .3s}
+  .pays{display:flex;flex-direction:column;gap:5px;margin-top:9px}
+  .pay{display:flex;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--ink2);background:var(--surface2);padding:6px 10px;border-radius:9px}
+  .payform{display:grid;grid-template-columns:1fr 1fr auto;gap:7px;margin-top:10px;align-items:end}
+  @media(max-width:560px){.payform{grid-template-columns:1fr}}
+  .chart{display:flex;align-items:flex-end;gap:8px;height:110px;padding:6px 2px 0}
+  .chart div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;height:100%}
+  .chart i{display:block;width:100%;max-width:34px;border-radius:8px 8px 4px 4px;background:linear-gradient(180deg,var(--brand),var(--brand2));min-height:3px;transition:height .4s}
+  .chart small{font-size:10px;color:var(--ink3);font-weight:700}
+
+  /* ============ sheet ============ */
+  .sheet{
+    position:fixed;inset:0;z-index:90;background:rgba(10,16,19,.5);
+    -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);
+    display:flex;align-items:flex-end;justify-content:center;
+  }
+  .sheet-box{
+    background:var(--surface);width:100%;max-width:580px;max-height:90vh;
+    border-radius:22px 22px 0 0;display:flex;flex-direction:column;
+    box-shadow:var(--shL);animation:sheetIn .25s cubic-bezier(.2,.9,.3,1) both;
+  }
+  @keyframes sheetIn{from{opacity:.4;transform:translateY(30px)}to{opacity:1;transform:none}}
+  @media(min-width:700px){
+    .sheet{align-items:center;padding:22px}
+    .sheet-box{border-radius:22px}
+  }
+  .sheet-head{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:16px 18px 12px;border-bottom:1px solid var(--line2);
+  }
+  .sheet-head h3{margin:0;font-size:15.5px;font-weight:900}
+  .sheet-body{padding:16px 18px calc(20px + env(safe-area-inset-bottom));overflow:auto}
+  .det-row{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px dashed var(--line2);font-size:12.5px}
+  .det-row:last-child{border-bottom:none}
+  .det-row span{color:var(--ink2);font-weight:700;flex:0 0 auto}
+  .det-row b{font-weight:800;text-align:left;word-break:break-word}
+  .action-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:9px;margin:14px 0 4px}
+
+  /* ============ toast ============ */
+  .toast{
+    position:fixed;inset-inline:14px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:120;
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:14px;
+    box-shadow:var(--shL);font-size:12.5px;font-weight:700;opacity:0;
+    transform:translateY(16px);pointer-events:none;transition:.25s;max-width:520px;margin-inline:auto;
+  }
+  .toast.show{opacity:1;transform:none;pointer-events:auto}
+  @media(min-width:900px){.toast{bottom:24px}}
+  .toast button{
+    background:var(--brand);color:var(--onBrand);border:none;border-radius:9px;
+    padding:6px 11px;font-size:11.5px;font-weight:800;flex:0 0 auto;
+  }
+</style>
+</head>
+<body>
+
+<div class="shell">
+
+  <nav class="tabbar" id="tabbar" aria-label="ناوبری اصلی">
+    <button class="tab active" data-view="dashboard">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 001 1h4v-6h4v6h4a1 1 0 001-1V9.5"/></svg>
+      <span>خانه</span>
+    </button>
+    <button class="tab" data-view="record">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0"/><path d="M12 18v4"/></svg>
+      <span>ثبت</span>
+    </button>
+    <button class="tab" data-view="listings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 4v16"/></svg>
+      <span>املاک</span>
+      <em id="tabCount" hidden>۰</em>
+    </button>
+    <button class="tab" data-view="finance">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 5.5c0-1.9-2.2-3-5-3s-5 1.3-5 3 2.2 2.6 5 3 5 1.1 5 3-2.2 3-5 3-5-1.1-5-3"/></svg>
+      <span>مالی</span>
+    </button>
+  </nav>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 001 1h4v-6h4v6h4a1 1 0 001-1V9.5"/></svg>
+        </div>
+        <div class="brand-txt">
+          <strong>مشاور املاک وحید</strong>
+          <small id="topDate">—</small>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button class="icon-btn" id="themeBtn" aria-label="تغییر تم روشن/تاریک"></button>
+        <button class="icon-btn" id="settingsBtn" aria-label="تنظیمات و پشتیبان‌گیری">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.2a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.2a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3H10a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.2a1.7 1.7 0 001 1.5 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9V10a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.2a1.7 1.7 0 00-1.4 1z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- ================= DASHBOARD ================= -->
+    <section class="view active" id="view-dashboard">
+      <div class="hero">
+        <div class="hero-eyebrow" id="heroDate">امروز</div>
+        <h3>خلاصهٔ کار امروز</h3>
+        <div class="hero-metrics">
+          <div class="hm"><b class="num" id="mPropsToday">۰</b><span>پرونده ثبت‌شده</span></div>
+          <div class="hm"><b class="num" id="mPayToday">۰</b><span>تراکنش مالی</span></div>
+          <div class="hm"><b class="num" id="mIncomeToday">۰</b><span>دریافتی (تومان)</span></div>
+        </div>
+      </div>
+
+      <div class="kpis">
+        <div class="card kpi"><span>کل پرونده‌ها</span><b class="num" id="kTotalProps">۰</b></div>
+        <div class="card kpi"><span>برای فروش</span><b class="num" id="kSale">۰</b></div>
+        <div class="card kpi pos"><span>دریافتی کل</span><b class="num" id="kPaid">۰</b></div>
+        <div class="card kpi neg"><span>مانده مطالبات</span><b class="num" id="kRemain">۰</b></div>
+      </div>
+
+      <div class="card pad" style="margin-bottom:14px">
+        <div class="sec">پیگیری‌های امروز و گذشته</div>
+        <div id="followList"></div>
+      </div>
+
+      <div class="card pad" style="margin-bottom:14px">
+        <div class="sec">وضعیت پرونده‌ها</div>
+        <div class="chips" id="pipelineRow"></div>
+      </div>
+
+      <div class="card pad" style="margin-bottom:14px">
+        <div class="sec">پرونده‌ها به تفکیک نوع ملک</div>
+        <div class="chips" id="catRow"></div>
+      </div>
+
+      <div class="card pad">
+        <div class="sec">آخرین پرونده‌های ثبت‌شده</div>
+        <div id="recentList"></div>
+      </div>
+    </section>
+
+    <!-- ================= RECORD ================= -->
+    <section class="view" id="view-record">
+      <div class="view-head">
+        <h2>ثبت پرونده با صدا</h2>
+        <p>صحبت کنید؛ متراژ، آدرس، امکانات، شماره مالک و قیمت به‌صورت خودکار جدا می‌شود.</p>
+      </div>
+
+      <div class="banner bad" id="unsupportedBanner" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg>
+        <div>مرورگر شما تشخیص گفتار را پشتیبانی نمی‌کند. دکمهٔ «تایپ / دیکتهٔ صفحه‌کلید» را بزنید و از میکروفون <b>روی صفحه‌کلید آیفون</b> استفاده کنید، سپس «استخراج خودکار» را بزنید.</div>
+      </div>
+
+      <div class="card pad" style="margin-bottom:14px">
+        <div class="row between wrap gap">
+          <div>
+            <div class="hint" style="margin-bottom:6px">نوع ملک</div>
+            <div class="chips" id="catChips"></div>
+          </div>
+          <div>
+            <div class="hint" style="margin-bottom:6px">نوع معامله</div>
+            <div class="chips" id="dealChips"></div>
+          </div>
+        </div>
+
+        <div class="mic-stage">
+          <button class="mic-orb" id="micOrb" aria-label="شروع یا پایان ضبط">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" id="micIcon"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0"/><path d="M12 18v4"/></svg>
+          </button>
+          <div class="wave" id="waveBars" aria-hidden="true"></div>
+          <div class="mic-status" id="micStatus">برای شروع ضبط لمس کنید</div>
+          <div class="mic-timer" id="micTimer"></div>
+        </div>
+
+        <div class="transcript empty" id="transcriptBox">متن گفتار اینجا نوشته می‌شود…</div>
+
+        <div class="row gap wrap" style="margin-top:12px">
+          <button class="btn ghost sm" id="manualBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20h16M4 16l10-10 4 4L8 20H4v-4z"/></svg>
+            تایپ یا دیکتهٔ صفحه‌کلید
+          </button>
+          <span class="hint" id="draftHint" hidden></span>
+        </div>
+      </div>
+
+      <div class="card pad" id="reviewPanel" hidden>
+        <div class="row between" style="margin-bottom:12px">
+          <div class="h3" id="reviewTitle">بازبینی و تکمیل اطلاعات</div>
+          <button class="icon-btn sm" id="reviewClose" aria-label="بستن فرم">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label>متراژ (متر مربع) <span class="req">*</span></label>
+            <input type="text" id="fMetraj" inputmode="numeric" placeholder="مثلاً ۱۱۰">
+          </div>
+          <div class="field">
+            <label>شماره تماس مالک <span class="req">*</span></label>
+            <input type="text" id="fPhone" inputmode="tel" placeholder="۰۹۱۲۱۲۳۴۵۶۷" style="direction:ltr;text-align:right">
+          </div>
+          <div class="field full">
+            <label>آدرس <span class="req">*</span></label>
+            <textarea id="fAddress" placeholder="آدرس کامل ملک"></textarea>
+          </div>
+          <div class="field">
+            <label>قیمت کل (تومان)</label>
+            <input type="text" id="fPrice" inputmode="numeric" placeholder="۰ = توافقی">
+          </div>
+          <div class="field">
+            <label>نوع معامله</label>
+            <select id="fDeal"></select>
+          </div>
+          <div class="field">
+            <label>ودیعه / رهن (تومان)</label>
+            <input type="text" id="fDeposit" inputmode="numeric" placeholder="برای اجاره/رهن">
+          </div>
+          <div class="field">
+            <label>اجارهٔ ماهانه (تومان)</label>
+            <input type="text" id="fRent" inputmode="numeric" placeholder="برای اجاره">
+          </div>
+          <div class="field">
+            <label>تعداد خواب</label>
+            <input type="text" id="fRooms" inputmode="numeric" placeholder="مثلاً ۳">
+          </div>
+          <div class="field">
+            <label>طبقه</label>
+            <input type="text" id="fFloor" inputmode="numeric" placeholder="مثلاً ۲">
+          </div>
+          <div class="field">
+            <label>سال ساخت</label>
+            <input type="text" id="fBuildYear" inputmode="numeric" placeholder="مثلاً ۱۴۰۲">
+          </div>
+          <div class="field">
+            <label>مساحت زمین (متر مربع)</label>
+            <input type="text" id="fLandArea" inputmode="numeric" placeholder="برای زمین/ویلا/باغ">
+          </div>
+          <div class="field">
+            <label>نام مالک</label>
+            <input type="text" id="fOwnerName" placeholder="اختیاری">
+          </div>
+          <div class="field">
+            <label>دسته‌بندی</label>
+            <select id="fCategory"></select>
+          </div>
+          <div class="field">
+            <label>وضعیت پرونده</label>
+            <select id="fStatus"></select>
+          </div>
+          <div class="field">
+            <label>کمیسیون (درصد)</label>
+            <input type="text" id="fCommission" inputmode="decimal" placeholder="مثلاً ۰٫۵">
+          </div>
+          <div class="field">
+            <label>پیگیری بعدی</label>
+            <input type="date" id="fFollowUp">
+          </div>
+          <div class="field full">
+            <label>امکانات</label>
+            <div class="chips-input" id="chipsInput">
+              <input type="text" id="fEmkanatInput" placeholder="افزودن امکان و اینتر…">
+            </div>
+            <div class="kw" id="kwSuggest"></div>
+          </div>
+          <div class="field full">
+            <label>عکس ملک (اختیاری)</label>
+            <div class="row gap wrap">
+              <label class="btn ghost sm" for="photoInput" style="margin:0">افزودن عکس</label>
+              <input type="file" id="photoInput" accept="image/*" hidden>
+              <button type="button" class="btn ghost sm" id="photoClearBtn" hidden>حذف عکس</button>
+            </div>
+            <div id="photoPreview"></div>
+          </div>
+          <div class="field full">
+            <label>یادداشت / توضیحات</label>
+            <textarea id="fNotes" placeholder="هر نکته‌ای که باید یادتان بماند…"></textarea>
+          </div>
+          <div class="field full">
+            <label>متن کامل گفتار (بایگانی خام)</label>
+            <textarea id="fRawTranscript" style="min-height:76px"></textarea>
+            <button type="button" class="btn ghost sm" id="reExtractBtn" style="align-self:flex-start;margin-top:7px">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 4v6h6M20 20v-6h-6M20 4l-7 7M4 20l7-7"/></svg>
+              استخراج خودکار از این متن
+            </button>
+          </div>
+        </div>
+
+        <div class="row gap wrap" style="margin-top:15px">
+          <button class="btn brand" id="saveProp">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l4.5 4.5L19 7"/></svg>
+            ذخیرهٔ پرونده
+          </button>
+          <button class="btn ghost" id="discardProp">انصراف</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= LISTINGS ================= -->
+    <section class="view" id="view-listings">
+      <div class="view-head">
+        <h2>بایگانی املاک</h2>
+        <p>جستجو، فیلتر و مرتب‌سازی پرونده‌ها؛ روی هر کارت بزنید تا جزئیات و تماس سریع باز شود.</p>
+      </div>
+
+      <div class="toolbar">
+        <div class="searchbox">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+          <input type="text" id="searchInput" placeholder="جستجو: آدرس، امکانات، شمارهٔ مالک، شمارهٔ پرونده…">
+          <button class="mic-mini" id="searchMicBtn" aria-label="جستجوی صوتی">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0"/><path d="M12 18v4"/></svg>
+          </button>
+        </div>
+        <select class="select" id="sortSelect" aria-label="مرتب‌سازی">
+          <option value="new">جدیدترین</option>
+          <option value="fu">نزدیک‌ترین پیگیری</option>
+          <option value="price-desc">گران‌ترین</option>
+          <option value="price-asc">ارزان‌ترین</option>
+          <option value="metraj">بزرگ‌ترین متراژ</option>
+        </select>
+      </div>
+
+      <div class="filters">
+        <div class="frow"><span class="lbl">نوع ملک</span><div class="chips" id="filterCat"></div></div>
+        <div class="frow"><span class="lbl">معامله</span><div class="chips" id="filterDeal"></div></div>
+        <div class="frow"><span class="lbl">وضعیت</span><div class="chips" id="filterStatus"></div></div>
+      </div>
+
+      <div class="count" id="resultCount"></div>
+      <div class="pgrid" id="propGrid"></div>
+      <div class="empty" id="emptyListings" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 4v16"/></svg>
+        <p>پرونده‌ای با این فیلترها پیدا نشد.</p>
+      </div>
+    </section>
+
+    <!-- ================= FINANCE ================= -->
+    <section class="view" id="view-finance">
+      <div class="view-head">
+        <h2>دریافت و پرداخت</h2>
+        <p>بدهی و طلب اشخاص، پرداخت‌های جزئی و ماندهٔ حساب با هشدار سررسید.</p>
+      </div>
+
+      <div class="kpis">
+        <div class="card kpi"><span>دریافتی امروز</span><b class="num" id="finToday">۰</b></div>
+        <div class="card kpi pos"><span>دریافتی کل</span><b class="num" id="finPaid">۰</b></div>
+        <div class="card kpi neg"><span>مانده کل</span><b class="num" id="finRemain">۰</b></div>
+        <div class="card kpi"><span>کمیسیون برآوردی</span><b class="num" id="finCommission">۰</b></div>
+      </div>
+
+      <div class="card pad" style="margin-bottom:14px">
+        <div class="sec">دریافتی ۶ ماه اخیر</div>
+        <div class="chart" id="chartBars"></div>
+      </div>
+
+      <div class="row between wrap gap" style="margin-bottom:12px">
+        <div class="h3" style="font-size:15px">تراکنش‌ها</div>
+        <button class="btn brand sm" id="openAddLedger">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          تراکنش جدید
+        </button>
+      </div>
+
+      <div id="ledgerList"></div>
+      <div class="empty" id="ledgerEmpty" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M12 2v20M17 5.5c0-1.9-2.2-3-5-3s-5 1.3-5 3 2.2 2.6 5 3 5 1.1 5 3-2.2 3-5 3-5-1.1-5-3"/></svg>
+        <p>هنوز تراکنش مالی ثبت نشده است.</p>
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<!-- ledger modal built as a sheet -->
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet-box" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="sheet-head">
+      <h3 id="sheetTitle"></h3>
+      <button class="icon-btn sm" id="sheetClose" aria-label="بستن">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body" id="sheetBody"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite">
+  <span id="toastMsg"></span>
+  <button id="toastAction" hidden></button>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+/* ============================================================
+   0) helpers
+   ============================================================ */
+const $ = id => document.getElementById(id);
+const qsa = (sel, root) => Array.from((root||document).querySelectorAll(sel));
+
+const FA = ['۰','۱','۲','۳','۴','۵','۶','۷','۸','۹'];
+const AR = ['٠','١','٢','٣','٤','٥','٦','٧','٨','٩'];
+
+function toEn(v){
+  return String(v == null ? '' : v)
+    .replace(/[۰-۹]/g, d => FA.indexOf(d))
+    .replace(/[٠-٩]/g, d => AR.indexOf(d));
+}
+function toFa(v){ return String(v == null ? '' : v).replace(/[0-9]/g, d => FA[d]); }
+function num(v){
+  let s = toEn(v);
+  s = s.replace(/[٬,،\s]/g, '').replace(/٫/g, '.').replace(/[^\d.\-]/g, '');
+  const n = Number(s);
+  return isFinite(n) ? n : 0;
+}
+function fnum(v){ return toFa(num(v).toLocaleString('en-US')); }
+function toman(v){ return fnum(v) + ' تومان'; }
+function trim1(x){ return String(Math.round(x*10)/10).replace(/\.0$/,'').replace('.','٫'); }
+function shortMoney(v){
+  v = num(v);
+  if(!v) return '۰';
+  if(v >= 1e9) return toFa(trim1(v/1e9)) + ' میلیارد';
+  if(v >= 1e6) return toFa(trim1(v/1e6)) + ' میلیون';
+  if(v >= 1e3) return toFa(trim1(v/1e3)) + ' هزار';
+  return fnum(v);
+}
+function shortToman(v){
+  v = num(v);
+  if(!v) return 'توافقی';
+  if(v >= 1e9) return toFa(trim1(v/1e9)) + ' میلیارد تومان';
+  if(v >= 1e6) return toFa(trim1(v/1e6)) + ' میلیون تومان';
+  if(v >= 1e3) return toFa(trim1(v/1e3)) + ' هزار تومان';
+  return toman(v);
+}
+function esc(s){
+  return String(s == null ? '' : s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+function clip(s, n){ s = String(s||''); return s.length > n ? s.slice(0, n-1) + '…' : s; }
+
+/* ---------- icons ---------- */
+const ICONS = {
+  moon:'<path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.2a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.2a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3H10a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.2a1.7 1.7 0 001 1.5 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9V10a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.2a1.7 1.7 0 00-1.4 1z"/>',
+  phone:'<path d="M5 3h3l2 5-2.5 1.5a12 12 0 006 6L15 13l5 2v3a2 2 0 01-2 2A16 16 0 013 5a2 2 0 012-2z"/>',
+  wa:'<path d="M4 20l1.3-4A8 8 0 1112 20a8 8 0 01-3.6-.9L4 20z"/>',
+  copy:'<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 012-2h8"/>',
+  share:'<path d="M12 16V4M8 8l4-4 4 4"/><path d="M5 14v5a1 1 0 001 1h12a1 1 0 001-1v-5"/>',
+  edit:'<path d="M4 20h16M4 16l10-10 4 4L8 20H4v-4z"/>',
+  trash:'<path d="M4 7h16M9 7V4h6v3m-8 0l1 13a1 1 0 001 1h6a1 1 0 001-1l1-13"/>',
+  star:'<path d="M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.4L12 17.7 6.2 20.8l1.1-6.4L2.6 9.8l6.5-.9L12 3z"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+  cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  pin:'<path d="M12 21s7-5.6 7-11a7 7 0 10-14 0c0 5.4 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+  warn:'<path d="M12 9v4M12 17h.01"/><circle cx="12" cy="12" r="9"/>',
+  check:'<path d="M5 12l4.5 4.5L19 7"/>',
+  back:'<path d="M4 4v6h6M20 20v-6h-6M20 4l-7 7M4 20l7-7"/>',
+  chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  down:'<path d="M12 4v12M8 12l4 4 4-4"/><path d="M5 20h14"/>',
+  up:'<path d="M12 20V8M8 12l4-4 4 4"/><path d="M5 4h14"/>',
+  spark:'<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8L12 3z"/>',
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/>'
+};
+function ic(name, size){
+  const s = size ? ` width="${size}" height="${size}"` : '';
+  return `<svg${s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]||''}</svg>`;
+}
+
+/* ---------- jalali date ---------- */
+const J_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
+function g2j(gy, gm, gd){
+  const g_d_m = [0,31,59,90,120,151,181,212,243,273,304,334];
+  let gy2 = (gm > 2) ? (gy + 1) : gy;
+  let days = 355666 + (365*gy) + Math.floor((gy2+3)/4) - Math.floor((gy2+99)/100) +
+             Math.floor((gy2+399)/400) + gd + g_d_m[gm-1];
+  let jy = -1595 + (33 * Math.floor(days/12053));
+  days %= 12053;
+  jy += 4 * Math.floor(days/1461);
+  days %= 1461;
+  if(days > 365){ jy += Math.floor((days-1)/365); days = (days-1) % 365; }
+  let jm, jd;
+  if(days < 186){ jm = 1 + Math.floor(days/31); jd = 1 + (days % 31); }
+  else { jm = 7 + Math.floor((days-186)/30); jd = 1 + ((days-186) % 30); }
+  return [jy, jm, jd];
+}
+function jOf(d){ d = d || new Date(); return g2j(d.getFullYear(), d.getMonth()+1, d.getDate()); }
+function jFull(d){ const [jy,jm,jd] = jOf(d); return toFa(jd) + ' ' + J_MONTHS[jm-1] + ' ' + toFa(jy); }
+function jShort(d){ const [jy,jm,jd] = jOf(d); return toFa(jd) + ' ' + J_MONTHS[jm-1]; }
+function jMonthName(gy, gm){ const [, jm] = g2j(gy, gm, 1); return J_MONTHS[jm-1]; }
+function isoDay(d){
+  d = d || new Date();
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+function clockStr(d){
+  d = d || new Date();
+  return toFa(String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'));
+}
+function daysUntil(iso){
+  if(!iso) return null;
+  const t = new Date(iso + 'T00:00:00');
+  if(isNaN(t)) return null;
+  const n = new Date(); n.setHours(0,0,0,0);
+  return Math.round((t - n) / 86400000);
+}
+function jOfIso(iso){
+  if(!iso) return '—';
+  const d = new Date(iso + (iso.length <= 10 ? 'T00:00:00' : ''));
+  if(isNaN(d)) return '—';
+  return jShort(d);
+}
+
+/* ============================================================
+   1) constants
+   ============================================================ */
+const CATS = [
+  {k:'apartment', label:'آپارتمان', kw:['آپارتمان','اپارتمان','واحد آپارتمانی','اپارتمان']},
+  {k:'land',      label:'زمین',      kw:['زمین','قطعه زمین','زمین کشاورزی','زمین مسکونی']},
+  {k:'villa',     label:'ویلا',      kw:['ویلا','ویلایی']},
+  {k:'garden',    label:'باغ',       kw:['باغ','باغچه','باغ ویلا','باغ‌ویلا']},
+  {k:'warehouse', label:'سوله',      kw:['سوله','انبار صنعتی','کارگاه','انبار']},
+  {k:'shop',      label:'مغازه',     kw:['مغازه','مغازه تجاری','واحد تجاری','تجاری']},
+  {k:'office',    label:'دفتر کار',  kw:['دفتر کار','اداری','واحد اداری']}
+];
+const DEALS = [
+  {k:'sale',          label:'فروش'},
+  {k:'rent',          label:'اجاره'},
+  {k:'mortgage',      label:'رهن کامل'},
+  {k:'rent_mortgage', label:'اجاره + رهن'}
+];
+const STATUSES = [
+  {k:'active',   label:'فعال'},
+  {k:'reserved', label:'رزرو'},
+  {k:'closed',   label:'بسته‌شده'},
+  {k:'expired',  label:'منقضی'}
+];
+const EMK = [
+  'پارکینگ','انباری','آسانسور','بالکن','کولر','پکیج','شوفاژ','نگهبان','استخر','سونا','جکوزی',
+  'حیاط','کمد دیواری','آفتابگیر','نوساز','بازسازی شده','سرویس فرنگی','سرویس ایرانی',
+  'درب ریموت','آنتن مرکزی','اینترنت','گاز شهری','سند تک برگ','سند شش دانگ','دید کوهستان',
+  'نمای رومی','تراس','پارکینگ مسقف','رمپ','سیستم امنیتی','دوربین مدار بسته',
+  'کف سرامیک','کف پارکت','تخلیه','مبله','نور مناسب','کوچه باز','بر اصلی'
+];
+const kwOf = (list, k) => { const x = list.find(i => i.k === k); return x ? x.label : k; };
+const DEFAULTS = { cat:'apartment', deal:'sale', status:'active', commissionPct:0.5 };
+
+/* ============================================================
+   2) storage
+   ============================================================ */
+const NSP = 'vahid-estate-pro:';
+const store = (function(){
+  const hasClaude = (typeof window.storage !== 'undefined') && window.storage && typeof window.storage.get === 'function';
+  if(hasClaude) return window.storage;
+  return {
+    async get(key){
+      try{
+        const raw = localStorage.getItem(NSP + key);
+        return raw === null ? null : { key, value: raw };
+      }catch(e){ return null; }
+    },
+    async set(key, value){
+      localStorage.setItem(NSP + key, value);
+      return { key, value };
+    }
+  };
+})();
+
+/* ============================================================
+   3) state
+   ============================================================ */
+const state = {
+  db: { seq: 1, properties: [], ledger: [], settings: { theme:'light' } },
+  ui: { view:'dashboard', cat:'all', deal:'all', status:'all', sort:'new', q:'' },
+  rec: { cat: DEFAULTS.cat, deal: DEFAULTS.deal, status: DEFAULTS.status, emkanat: [], photo: null, editingId: null }
+};
+
+async function loadDb(){
+  try{
+    const r = await store.get('db', false);
+    if(r && r.value){
+      const parsed = JSON.parse(r.value);
+      if(parsed && typeof parsed === 'object'){
+        state.db.seq = parsed.seq || 1;
+        state.db.properties = Array.isArray(parsed.properties) ? parsed.properties : [];
+        state.db.ledger = Array.isArray(parsed.ledger) ? parsed.ledger : [];
+        state.db.settings = Object.assign({ theme:'light' }, parsed.settings || {});
+      }
+    }
+  }catch(e){ /* fresh start */ }
+}
+let persistT = null;
+function persist(){
+  clearTimeout(persistT);
+  persistT = setTimeout(doPersist, 120);
+}
+async function doPersist(){
+  try{
+    await store.set('db', JSON.stringify(state.db), false);
+  }catch(e){
+    // quota fallback: drop photos and try again
+    const clone = JSON.parse(JSON.stringify(state.db));
+    (clone.properties || []).forEach(p => { delete p.photo; });
+    try{
+      await store.set('db', JSON.stringify(clone), false);
+      toast('حجم تصاویر زیاد بود؛ عکس‌ها ذخیره نشدند.');
+    }catch(e2){
+      toast('خطا در ذخیره‌سازی داده‌ها');
+    }
+  }
+}
+function nextId(){ return state.db.seq++; }
+
+/* ============================================================
+   4) toast + sheet
+   ============================================================ */
+let toastTimer = null;
+function toast(msg, opts){
+  opts = opts || {};
+  const box = $('toast');
+  $('toastMsg').textContent = msg;
+  const act = $('toastAction');
+  if(opts.actionLabel){
+    act.hidden = false;
+    act.textContent = opts.actionLabel;
+    act.onclick = () => { box.classList.remove('show'); if(opts.onAction) opts.onAction(); };
+  } else {
+    act.hidden = true;
+    act.onclick = null;
+  }
+  box.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => box.classList.remove('show'), opts.duration || 3000);
+}
+function openSheet(title, html){
+  $('sheetTitle').textContent = title;
+  $('sheetBody').innerHTML = html;
+  $('sheet').hidden = false;
+  document.body.style.overflow = 'hidden';
+}
+function closeSheet(){
+  $('sheet').hidden = true;
+  $('sheetBody').innerHTML = '';
+  document.body.style.overflow = '';
+}
+$('sheetClose').addEventListener('click', closeSheet);
+$('sheet').addEventListener('click', e => { if(e.target === $('sheet')) closeSheet(); });
+document.addEventListener('keydown', e => {
+  if(e.key === 'Escape' && !$('sheet').hidden) closeSheet();
+});
+
+/* ============================================================
+   5) copy / share / download helpers
+   ============================================================ */
+async function copyText(text){
+  try{
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      await navigator.clipboard.writeText(text);
+      toast('کپی شد ✓');
+      return true;
+    }
+  }catch(e){ /* fallthrough */ }
+  try{
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    document.execCommand('copy'); ta.remove();
+    toast('کپی شد ✓');
+    return true;
+  }catch(e){ toast('کپی نشد'); return false; }
+}
+async function shareText(title, text){
+  try{
+    if(navigator.share){ await navigator.share({ title, text }); return; }
+  }catch(e){ /* ignore */ }
+  copyText(text);
+}
+function download(name, text, mime){
+  try{
+    const body = /csv/i.test(mime || '') ? '\ufeff' + text : text;
+    const blob = new Blob([body], { type: mime || 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    toast('فایل آماده شد ✓');
+  }catch(e){
+    copyText(text);
+  }
+}
+
+/* ============================================================
+   6) theme + clock + nav
+   ============================================================ */
+function applyTheme(t){
+  state.db.settings.theme = t;
+  document.documentElement.setAttribute('data-theme', t);
+  $('themeBtn').innerHTML = ic(t === 'dark' ? 'sun' : 'moon');
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if(meta) meta.setAttribute('content', t === 'dark' ? '#0E1619' : '#0E6E76');
+}
+$('themeBtn').addEventListener('click', () => {
+  applyTheme(state.db.settings.theme === 'dark' ? 'light' : 'dark');
+  persist();
+});
+
+function tickClock(){
+  const now = new Date();
+  $('topDate').textContent = jFull(now) + ' · ' + clockStr(now);
+  $('heroDate').textContent = 'امروز، ' + jFull(now);
+}
+function goView(v){
+  state.ui.view = v;
+  qsa('.view').forEach(el => el.classList.remove('active'));
+  const target = $('view-' + v);
+  if(target) target.classList.add('active');
+  qsa('.tab').forEach(t => t.classList.toggle('active', t.dataset.view === v));
+  if(v === 'dashboard') renderDashboard();
+  if(v === 'listings') renderListings();
+  if(v === 'finance') renderFinance();
+  if(v === 'record') renderRecordChips();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+qsa('.tab').forEach(t => t.addEventListener('click', () => goView(t.dataset.view)));
+
+/* ============================================================
+   7) derived helpers
+   ============================================================ */
+function propValue(p){ const f = p.fields || {}; return num(f.price) || num(f.deposit) || 0; }
+function propArea(p){ const f = p.fields || {}; return num(f.metraj) || num(f.landArea) || 0; }
+function pricePerMeter(p){
+  const pr = num((p.fields||{}).price), ar = num((p.fields||{}).metraj);
+  return (pr > 0 && ar > 0) ? Math.round(pr / ar) : 0;
+}
+function propTitle(p){ const f = p.fields || {}; return f.address || ('پرونده ' + toFa(p.id)); }
+function telHref(phone){ return 'tel:' + toEn(phone).replace(/[^\d+]/g,''); }
+function waHref(phone){
+  let d = toEn(phone).replace(/\D/g,'');
+  if(d.startsWith('0')) d = '98' + d.slice(1);
+  else if(d.startsWith('9') && d.length === 10) d = '98' + d;
+  return 'https://wa.me/' + d;
+}
+function propertyText(p){
+  const f = p.fields || {};
+  const lines = [
+    'پرونده ' + toFa(p.id) + ' — ' + kwOf(CATS, p.category) + ' / ' + kwOf(DEALS, p.dealType) + ' / ' + kwOf(STATUSES, p.status),
+    f.metraj ? 'متراژ: ' + fnum(f.metraj) + ' متر' : '',
+    f.landArea ? 'مساحت زمین: ' + fnum(f.landArea) + ' متر' : '',
+    (f.rooms || f.floor || f.buildYear) ? ('خواب: ' + toFa(f.rooms || 0) + ' | طبقه: ' + toFa(f.floor || 0) + ' | سال ساخت: ' + toFa(f.buildYear || 0)) : '',
+    f.price ? 'قیمت: ' + toman(f.price) : '',
+    f.deposit ? 'ودیعه: ' + toman(f.deposit) : '',
+    f.rent ? 'اجاره ماهانه: ' + toman(f.rent) : '',
+    (f.emkanat && f.emkanat.length) ? 'امکانات: ' + f.emkanat.join('، ') : '',
+    'آدرس: ' + (f.address || '—'),
+    'مالک: ' + (f.ownerName || '—') + ' — ' + (f.phone || '—')
+  ];
+  return lines.filter(Boolean).join('\n');
+}
+
+/* ============================================================
+   8) dashboard
+   ============================================================ */
+function renderDashboard(){
+  const todayISO = isoDay();
+  const props = state.db.properties;
+
+  let propsToday = 0, payToday = 0, incomeToday = 0, totalPaid = 0, totalRemain = 0;
+  props.forEach(p => { if(p.createdDateOnly === todayISO) propsToday++; });
+  state.db.ledger.forEach(e => {
+    totalRemain += remainingOf(e);
+    (e.payments || []).forEach(p => {
+      const a = num(p.amount);
+      totalPaid += a;
+      if(p.dateOnly === todayISO){ payToday++; incomeToday += a; }
+    });
+  });
+
+  $('mPropsToday').textContent = toFa(propsToday);
+  $('mPayToday').textContent = toFa(payToday);
+  $('mIncomeToday').textContent = fnum(incomeToday);
+  $('kTotalProps').textContent = toFa(props.length);
+  $('kSale').textContent = toFa(props.filter(p => p.dealType === 'sale').length);
+  $('kPaid').textContent = shortMoney(totalPaid);
+  $('kRemain').textContent = shortMoney(totalRemain);
+
+  /* follow-ups */
+  const follow = props
+    .filter(p => p.followUpDate && p.status !== 'closed' && daysUntil(p.followUpDate) !== null && daysUntil(p.followUpDate) <= 7)
+    .sort((a,b) => a.followUpDate.localeCompare(b.followUpDate));
+
+  const fl = $('followList');
+  if(!follow.length){
+    fl.innerHTML = `<p class="hint" style="margin:0">پیگیری‌ای برای امروز و روزهای نزدیک ثبت نشده. در جزئیات هر پرونده می‌توانید تاریخ پیگیری بگذارید.</p>`;
+  } else {
+    fl.innerHTML = follow.map(p => {
+      const du = daysUntil(p.followUpDate);
+      const cls = du < 0 ? 'over' : (du === 0 ? 'today' : '');
+      const txt = du < 0 ? (toFa(-du) + ' روز گذشته') : (du === 0 ? 'امروز' : ('در ' + toFa(du) + ' روز'));
+      return `<div class="det-row" style="align-items:center">
+        <div class="grow" style="cursor:pointer" data-open="${p.id}">
+          <b style="display:block;font-size:12.5px">${esc(clip(propTitle(p), 42))}</b>
+          <span style="font-size:11px">${kwOf(CATS,p.category)} · ${kwOf(DEALS,p.dealType)} · ${esc((p.fields||{}).ownerName || toFa((p.fields||{}).phone || ''))}</span>
+        </div>
+        <div class="row gap" style="flex:0 0 auto">
+          <span class="badge ${cls==='over'?'st-expired':(cls==='today'?'st-reserved':'soft')}">${txt}</span>
+          <a class="icon-btn sm" href="${telHref((p.fields||{}).phone)}" aria-label="تماس">${ic('phone')}</a>
+          <button class="icon-btn sm" data-done="${p.id}" aria-label="انجام شد">${ic('check')}</button>
+        </div>
+      </div>`;
+    }).join('');
+    qsa('[data-open]', fl).forEach(el => el.addEventListener('click', () => openProperty(Number(el.dataset.open))));
+    qsa('[data-done]', fl).forEach(el => el.addEventListener('click', async () => {
+      const p = props.find(x => x.id === Number(el.dataset.done));
+      if(!p) return;
+      p.followUpDate = '';
+      persist(); renderDashboard();
+      toast('پیگیری بسته شد ✓');
+    }));
+  }
+
+  /* pipeline */
+  const pr = $('pipelineRow');
+  pr.innerHTML = STATUSES.map(s => {
+    const c = props.filter(p => p.status === s.k).length;
+    return `<button class="chip" data-st="${s.k}">${s.label} <b class="num">${toFa(c)}</b></button>`;
+  }).join('');
+  qsa('.chip', pr).forEach(b => b.addEventListener('click', () => {
+    state.ui.status = b.dataset.st; state.ui.cat = 'all'; state.ui.deal = 'all';
+    goView('listings');
+  }));
+
+  /* category */
+  const cr = $('catRow');
+  cr.innerHTML = CATS.map(c => {
+    const n = props.filter(p => p.category === c.k).length;
+    return `<button class="chip" data-cat="${c.k}">${c.label} <b class="num">${toFa(n)}</b></button>`;
+  }).join('');
+  qsa('.chip', cr).forEach(b => b.addEventListener('click', () => {
+    state.ui.cat = b.dataset.cat; state.ui.deal = 'all'; state.ui.status = 'all';
+    goView('listings');
+  }));
+
+  /* recent */
+  const rl = $('recentList');
+  const recent = props.slice().sort((a,b) => b.id - a.id).slice(0, 4);
+  if(!recent.length){
+    rl.innerHTML = `<div class="empty" style="padding:22px 0">
+      <p style="margin-bottom:12px">هنوز پرونده‌ای ثبت نکرده‌اید.</p>
+      <button class="btn brand sm" id="recentStart">ثبت اولین پرونده با صدا</button>
+    </div>`;
+    $('recentStart').addEventListener('click', () => goView('record'));
+  } else {
+    rl.innerHTML = recent.map(p => `<div class="det-row" style="align-items:center;cursor:pointer" data-open="${p.id}">
+      <div class="grow">
+        <b style="display:block;font-size:12.5px">${esc(clip(propTitle(p), 46))}</b>
+        <span style="font-size:11px">${kwOf(CATS,p.category)} · ${kwOf(DEALS,p.dealType)} · ${toFa((p.fields||{}).metraj || '؟')} متر</span>
+      </div>
+      <b style="color:var(--brand);font-size:12px">${esc(shortToman(propValue(p)))}</b>
+    </div>`).join('');
+    qsa('[data-open]', rl).forEach(el => el.addEventListener('click', () => openProperty(Number(el.dataset.open))));
+  }
+}
+
+/* ============================================================
+   9) listings
+   ============================================================ */
+function buildFilter(elId, items, current, apply){
+  const el = $(elId);
+  if(!el) return;
+  el.innerHTML = `<button class="chip mini ${current==='all'?'on':''}" data-k="all">همه</button>` +
+    items.map(i => `<button class="chip mini ${current===i.k?'on':''}" data-k="${i.k}">${i.label}</button>`).join('');
+  qsa('.chip', el).forEach(b => b.addEventListener('click', () => { apply(b.dataset.k); renderListings(); }));
+}
+
+function matchesQuery(p, q){
+  if(!q) return true;
+  const f = p.fields || {};
+  const hay = [
+    p.id, toFa(p.id), kwOf(CATS,p.category), kwOf(DEALS,p.dealType), kwOf(STATUSES,p.status),
+    f.address, f.ownerName, f.phone, toFa(f.phone || ''), toFa(f.metraj || ''), toFa(f.rooms || ''),
+    (f.emkanat || []).join(' '), f.notes, p.rawTranscript, f.metraj, f.price, f.deposit, f.rent
+  ].join(' ').toLowerCase();
+  const qq = String(q).toLowerCase().trim();
+  return hay.includes(qq) || hay.includes(toEn(qq));
+}
+
+function filteredProperties(){
+  let list = state.db.properties.slice();
+  if(state.ui.cat !== 'all') list = list.filter(p => p.category === state.ui.cat);
+  if(state.ui.deal !== 'all') list = list.filter(p => p.dealType === state.ui.deal);
+  if(state.ui.status !== 'all') list = list.filter(p => p.status === state.ui.status);
+  if(state.ui.q) list = list.filter(p => matchesQuery(p, state.ui.q));
+
+  const s = state.ui.sort;
+  if(s === 'new') list.sort((a,b) => b.id - a.id);
+  else if(s === 'price-desc') list.sort((a,b) => propValue(b) - propValue(a));
+  else if(s === 'price-asc') list.sort((a,b) => propValue(a) - propValue(b));
+  else if(s === 'metraj') list.sort((a,b) => propArea(b) - propArea(a));
+  else if(s === 'fu') list.sort((a,b) => {
+    const da = a.followUpDate ? daysUntil(a.followUpDate) : 9999;
+    const db = b.followUpDate ? daysUntil(b.followUpDate) : 9999;
+    return da - db;
+  });
+  return list;
+}
+
+function propCard(p){
+  const f = p.fields || {};
+  const du = p.followUpDate ? daysUntil(p.followUpDate) : null;
+  const fuCls = du === null ? '' : (du < 0 ? 'over' : (du === 0 ? 'today' : ''));
+  const fuTxt = du === null ? '' : (du < 0 ? 'عقب‌افتاده' : (du === 0 ? 'امروز' : jOfIso(p.followUpDate)));
+  const ppm = pricePerMeter(p);
+  const priceMain = num(f.price) ? shortToman(f.price) : (num(f.deposit) ? shortToman(f.deposit) : 'توافقی');
+  const priceSub = num(f.price) ? (ppm ? toFa(fnum(ppm)) + ' تومان/متر' : '') :
+                   (num(f.rent) ? 'اجاره ' + shortToman(f.rent) : '');
+  const em = (f.emkanat || []);
+
+  return `<article class="pcard card" data-open="${p.id}" tabindex="0" role="button">
+    <span class="tab-id">پرونده ${toFa(p.id)}</span>
+    ${fuCls ? `<span class="fu-flag ${fuCls}">${fuTxt}</span>` : ''}
+    ${p.photo ? `<div class="pcard-cover"><img src="${p.photo}" alt="" loading="lazy"></div>` : ''}
+    <div class="pcard-top" style="${p.photo ? '' : 'padding-top:14px'}">
+      <div class="badges">
+        <span class="badge cat">${kwOf(CATS,p.category)}</span>
+        <span class="badge deal">${kwOf(DEALS,p.dealType)}</span>
+        <span class="badge st-${p.status}">${kwOf(STATUSES,p.status)}</span>
+      </div>
+      <button class="icon-btn sm" data-star="${p.id}" aria-label="نشان‌دار کردن" style="${p.starred?'color:var(--gold);border-color:var(--gold)':''}">${ic('star')}</button>
+    </div>
+    <h4>${esc(f.address || 'بدون آدرس')}</h4>
+    <div class="pcard-price">${esc(priceMain)} ${priceSub ? `<small>${esc(priceSub)}</small>` : ''}</div>
+    <div class="meta">
+      ${num(f.metraj) ? `<span>${toFa(fnum(f.metraj))} متر</span>` : ''}
+      ${num(f.landArea) ? `<span>زمین ${toFa(fnum(f.landArea))} م</span>` : ''}
+      ${num(f.rooms) ? `<span>${toFa(f.rooms)} خواب</span>` : ''}
+      ${num(f.floor) ? `<span>طبقه ${toFa(f.floor)}</span>` : ''}
+      ${num(f.buildYear) ? `<span>ساخت ${toFa(f.buildYear)}</span>` : ''}
+    </div>
+    ${em.length ? `<div class="emks">${em.slice(0,4).map(e => `<span>${esc(e)}</span>`).join('')}${em.length>4?`<span>+${toFa(em.length-4)}</span>`:''}</div>` : ''}
+    <div class="pcard-foot">
+      <div class="own">
+        <b>${esc(f.ownerName || 'مالک')}</b>
+        <span class="num">${toFa(f.phone || '—')}</span>
+      </div>
+      <div class="quick">
+        <a href="${telHref(f.phone)}" data-stop aria-label="تماس">${ic('phone')}</a>
+        <a href="${waHref(f.phone)}" target="_blank" rel="noopener" data-stop aria-label="واتساپ">${ic('wa')}</a>
+      </div>
+    </div>
+  </article>`;
+}
+
+function renderListings(){
+  buildFilter('filterCat', CATS, state.ui.cat, k => { state.ui.cat = k; });
+  buildFilter('filterDeal', DEALS, state.ui.deal, k => { state.ui.deal = k; });
+  buildFilter('filterStatus', STATUSES, state.ui.status, k => { state.ui.status = k; });
+
+  const list = filteredProperties();
+  const rc = $('resultCount');
+  const anyFilter = state.ui.cat !== 'all' || state.ui.deal !== 'all' || state.ui.status !== 'all' || !!state.ui.q;
+  rc.innerHTML = (list.length ? (toFa(list.length) + ' پرونده نمایش داده می‌شود') : '') +
+    (anyFilter ? ' <button class="btn ghost sm" id="clearFilters" style="padding:3px 9px;font-size:11px;border-radius:8px">حذف فیلترها</button>' : '');
+  const cf = $('clearFilters');
+  if(cf) cf.addEventListener('click', () => {
+    state.ui.cat = 'all'; state.ui.deal = 'all'; state.ui.status = 'all'; state.ui.q = '';
+    $('searchInput').value = '';
+    renderListings();
+  });
+  const grid = $('propGrid');
+  grid.innerHTML = list.map(propCard).join('');
+  $('emptyListings').hidden = list.length > 0;
+
+  qsa('[data-open]', grid).forEach(el => {
+    el.addEventListener('click', e => {
+      if(e.target.closest('[data-stop]')) return;
+      if(e.target.closest('[data-star]')) return;
+      openProperty(Number(el.dataset.open));
+    });
+    el.addEventListener('keydown', e => {
+      if(e.key === 'Enter') openProperty(Number(el.dataset.open));
+    });
+  });
+  qsa('[data-star]', grid).forEach(btn => btn.addEventListener('click', async e => {
+    e.stopPropagation();
+    const p = state.db.properties.find(x => x.id === Number(btn.dataset.star));
+    if(!p) return;
+    p.starred = !p.starred;
+    persist(); renderListings();
+  }));
+
+  const n = state.db.properties.length;
+  $('tabCount').hidden = n === 0;
+  $('tabCount').textContent = toFa(n);
+}
+
+/* ============================================================
+   10) property detail sheet
+   ============================================================ */
+function openProperty(id){
+  const p = state.db.properties.find(x => x.id === id);
+  if(!p) return;
+  const f = p.fields || {};
+  const rows = [];
+  const push = (k, v) => { if(v !== '' && v !== null && v !== undefined) rows.push(`<div class="det-row"><span>${k}</span><b>${v}</b></div>`); };
+
+  push('نوع ملک', kwOf(CATS, p.category));
+  push('نوع معامله', kwOf(DEALS, p.dealType));
+  push('وضعیت', kwOf(STATUSES, p.status));
+  if(num(f.metraj)) push('متراژ', toFa(fnum(f.metraj)) + ' متر مربع');
+  if(num(f.landArea)) push('مساحت زمین', toFa(fnum(f.landArea)) + ' متر مربع');
+  if(num(f.rooms)) push('تعداد خواب', toFa(f.rooms));
+  if(num(f.floor)) push('طبقه', toFa(f.floor));
+  if(num(f.buildYear)) push('سال ساخت', toFa(f.buildYear));
+  if(num(f.price)) push('قیمت', toman(f.price) + (pricePerMeter(p) ? ' (' + toFa(fnum(pricePerMeter(p))) + ' تومان/متر)' : ''));
+  if(num(f.deposit)) push('ودیعه / رهن', toman(f.deposit));
+  if(num(f.rent)) push('اجارهٔ ماهانه', toman(f.rent));
+  if(num(f.commissionPct)) push('کمیسیون', toFa(f.commissionPct) + '٪' + (num(f.price) ? ' ≈ ' + toman(num(f.price) * num(f.commissionPct) / 100) : ''));
+  if(f.emkanat && f.emkanat.length) push('امکانات', f.emkanat.map(esc).join('، '));
+  push('آدرس', esc(f.address || '—'));
+  push('مالک', esc(f.ownerName || '—'));
+  push('تماس', `<span class="num" style="direction:ltr">${toFa(f.phone || '—')}</span>`);
+  push('پیگیری بعدی', p.followUpDate ? jOfIso(p.followUpDate) : '—');
+  push('ثبت شده', p.createdJalali || jOfIso(p.createdDateOnly));
+  if(f.notes) push('یادداشت', esc(f.notes));
+
+  /* related ledger */
+  const rel = state.db.ledger.filter(e => e.phone && f.phone && toEn(e.phone).replace(/\D/g,'') === toEn(f.phone).replace(/\D/g,''));
+  if(rel.length){
+    rows.push('<div class="det-row"><span>تراکنش‌های مالی مرتبط</span><b>' +
+      rel.map(e => esc(e.person) + ' — ' + fnum(remainingOf(e)) + ' مانده').join('<br>') + '</b></div>');
+  } else {
+    rows.push('<div class="det-row"><span>تراکنش مالی مرتبط</span><b>ثبت نشده</b></div>');
+  }
+
+  const hist = (p.history || []);
+  const histHtml = hist.length ? `<div class="sec" style="margin-top:14px">تاریخچه</div>
+    ${hist.slice().reverse().map(h => `<div class="det-row"><span>${esc(h.atJalali || '')}</span><b style="font-weight:700;color:var(--ink2)">${esc(h.text)}</b></div>`).join('')}` : '';
+
+  openSheet('پرونده ' + toFa(p.id), `
+    ${p.photo ? `<img src="${p.photo}" alt="" style="width:100%;max-height:190px;object-fit:cover;border-radius:14px;margin-bottom:12px;border:1px solid var(--line)">` : ''}
+    <div class="row gap wrap" style="margin-bottom:10px">
+      <span class="badge cat">${kwOf(CATS,p.category)}</span>
+      <span class="badge deal">${kwOf(DEALS,p.dealType)}</span>
+      <span class="badge st-${p.status}">${kwOf(STATUSES,p.status)}</span>
+      ${p.starred ? '<span class="badge soft">★ نشان‌دار</span>' : ''}
+    </div>
+    <h4 style="margin:0 0 12px;font-size:15px;font-weight:900;line-height:1.8">${esc(f.address || 'بدون آدرس')}</h4>
+    ${rows.join('')}
+    <div class="sec" style="margin-top:16px">پیگیری</div>
+    <div class="row gap wrap">
+      <input type="date" id="sheetFollow" value="${p.followUpDate || ''}" style="border:1.5px solid var(--line);border-radius:11px;padding:9px 11px;background:var(--surface)">
+      <button class="btn ghost sm" id="sheetFollowSet">ثبت تاریخ</button>
+      <button class="btn ghost sm" id="sheetFollowClear">پاک کردن</button>
+    </div>
+    <div class="sec" style="margin-top:16px">عملیات</div>
+    <div class="action-grid">
+      <a class="btn ghost" href="${telHref(f.phone)}">${ic('phone')} تماس</a>
+      <a class="btn ghost" href="${waHref(f.phone)}" target="_blank" rel="noopener">${ic('wa')} واتساپ</a>
+      <button class="btn ghost" id="sheetCopy">${ic('copy')} کپی اطلاعات</button>
+      <button class="btn ghost" id="sheetShare">${ic('share')} اشتراک‌گذاری</button>
+      <button class="btn ghost" id="sheetEdit">${ic('edit')} ویرایش</button>
+      <button class="btn ghost" id="sheetLedger">${ic('chart')} تراکنش مالی</button>
+      <button class="btn ghost" id="sheetToggleStatus">${ic('check')} تغییر وضعیت</button>
+      <button class="btn bad" id="sheetDel">${ic('trash')} حذف</button>
+    </div>
+    ${histHtml}
+  `);
+
+  const body = $('sheetBody');
+  const save = async () => { persist(); renderAll(); };
+
+  body.querySelector('#sheetFollowSet').addEventListener('click', async () => {
+    p.followUpDate = body.querySelector('#sheetFollow').value || '';
+    await save(); closeSheet(); toast(p.followUpDate ? 'پیگیری ثبت شد ✓' : 'پیگیری پاک شد');
+  });
+  body.querySelector('#sheetFollowClear').addEventListener('click', async () => {
+    p.followUpDate = '';
+    await save(); closeSheet(); toast('پیگیری پاک شد');
+  });
+  body.querySelector('#sheetCopy').addEventListener('click', () => copyText(propertyText(p)));
+  body.querySelector('#sheetShare').addEventListener('click', () => shareText('پرونده ' + toFa(p.id), propertyText(p)));
+  body.querySelector('#sheetEdit').addEventListener('click', () => { closeSheet(); startEdit(p); });
+  body.querySelector('#sheetLedger').addEventListener('click', () => {
+    closeSheet();
+    openLedgerSheet({
+      person: f.ownerName || '', phone: f.phone || '',
+      subject: 'پرونده ' + toFa(p.id) + ' — ' + clip(f.address || '', 30)
+    });
+  });
+  body.querySelector('#sheetToggleStatus').addEventListener('click', async () => {
+    const i = STATUSES.findIndex(s => s.k === p.status);
+    p.status = STATUSES[(i + 1) % STATUSES.length].k;
+    if(!p.history) p.history = [];
+    p.history.push({ atJalali: jFull() + ' ' + clockStr(), text: 'وضعیت به «' + kwOf(STATUSES, p.status) + '» تغییر کرد' });
+    await save(); closeSheet(); toast('وضعیت پرونده: ' + kwOf(STATUSES, p.status));
+  });
+  body.querySelector('#sheetDel').addEventListener('click', async () => {
+    const idx = state.db.properties.findIndex(x => x.id === p.id);
+    if(idx < 0) return;
+    const copy = state.db.properties[idx];
+    state.db.properties.splice(idx, 1);
+    await save(); closeSheet();
+    toast('پرونده حذف شد', {
+      actionLabel: 'بازگردانی', duration: 6000,
+      onAction: () => { state.db.properties.splice(Math.min(idx, state.db.properties.length), 0, copy); persist(); renderAll(); toast('بازگردانی شد ✓'); }
+    });
+  });
+}
+
+/* ============================================================
+   11) finance
+   ============================================================ */
+function paidOf(e){ return (e.payments || []).reduce((s, p) => s + num(p.amount), 0); }
+function remainingOf(e){ return Math.max(0, num(e.totalAmount) - paidOf(e)); }
+
+function renderFinance(){
+  const todayISO = isoDay();
+  let today = 0, paid = 0, remain = 0;
+  state.db.ledger.forEach(e => {
+    remain += remainingOf(e);
+    (e.payments || []).forEach(p => {
+      const a = num(p.amount);
+      paid += a;
+      if(p.dateOnly === todayISO) today += a;
+    });
+  });
+
+  let comm = 0;
+  state.db.properties.forEach(p => {
+    const f = p.fields || {};
+    if(num(f.price) && num(f.commissionPct)) comm += num(f.price) * num(f.commissionPct) / 100;
+  });
+
+  $('finToday').textContent = shortMoney(today);
+  $('finPaid').textContent = shortMoney(paid);
+  $('finRemain').textContent = shortMoney(remain);
+  $('finCommission').textContent = shortMoney(comm);
+
+  /* 6-month chart */
+  const months = [];
+  const now = new Date();
+  for(let i = 5; i >= 0; i--){
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const key = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0');
+    months.push({ key, label: jMonthName(d.getFullYear(), d.getMonth()+1), sum: 0 });
+  }
+  const map = {};
+  months.forEach(m => map[m.key] = m);
+  state.db.ledger.forEach(e => (e.payments || []).forEach(p => {
+    if(p.dateOnly){
+      const k = p.dateOnly.slice(0,7);
+      if(map[k]) map[k].sum += num(p.amount);
+    }
+  }));
+  const maxSum = Math.max(1, ...months.map(m => m.sum));
+  $('chartBars').innerHTML = months.map(m => {
+    const h = Math.max(3, Math.round((m.sum / maxSum) * 100));
+    return `<div title="${fnum(m.sum)} تومان">
+      <i style="height:${h}%"></i>
+      <small>${esc(m.label.slice(0,4))}</small>
+    </div>`;
+  }).join('');
+
+  /* ledger list */
+  const wrap = $('ledgerList');
+  $('ledgerEmpty').hidden = state.db.ledger.length > 0;
+  wrap.innerHTML = state.db.ledger.map(e => {
+    const paidSum = paidOf(e);
+    const rem = remainingOf(e);
+    const pct = num(e.totalAmount) > 0 ? Math.min(100, Math.round(paidSum / num(e.totalAmount) * 100)) : 0;
+    const due = e.dueDate ? daysUntil(e.dueDate) : null;
+    const overdue = rem > 0 && due !== null && due < 0;
+    const soon = rem > 0 && due !== null && due >= 0 && due <= 3;
+    return `<div class="card ledger" data-id="${e.id}">
+      <div class="ledger-top">
+        <div class="grow">
+          <h4>${esc(e.person)}
+            ${overdue ? `<span class="badge st-expired">سررسید گذشته</span>` :
+              soon ? `<span class="badge st-reserved">سررسید نزدیک</span>` :
+              rem <= 0 ? `<span class="badge st-active">تسویه</span>` : ''}
+          </h4>
+          <p>${esc(e.subject)}</p>
+          ${e.dueDate ? `<p style="font-size:11px">سررسید: ${jOfIso(e.dueDate)}</p>` : ''}
+        </div>
+        <div class="amts">
+          <div><span>کل</span><b class="num">${fnum(e.totalAmount)}</b></div>
+          <div><span>پرداختی</span><b class="num" style="color:var(--ok)">${fnum(paidSum)}</b></div>
+          <div><span>مانده</span><b class="num" style="color:${rem>0?'var(--bad)':'var(--ok)'}">${fnum(rem)}</b></div>
+        </div>
+      </div>
+      <div class="bar"><i style="width:${pct}%"></i></div>
+      <div class="pays">
+        ${(e.payments||[]).length
+          ? e.payments.map(p => `<div class="pay"><span>${esc(p.jalali || jOfIso(p.dateOnly))}${p.note ? ' — ' + esc(p.note) : ''}</span><span class="num">${fnum(p.amount)}</span></div>`).join('')
+          : '<div class="pay"><span>هنوز پرداختی ثبت نشده</span><span></span></div>'}
+      </div>
+      <div class="payform">
+        <div class="field"><label>مبلغ جدید (تومان)</label><input class="payAmt" inputmode="numeric" placeholder="مبلغ"></div>
+        <div class="field"><label>توضیح</label><input class="payNote" placeholder="اختیاری"></div>
+        <button class="btn brand sm payBtn">افزودن پرداخت</button>
+      </div>
+      <div class="row gap wrap" style="margin-top:8px">
+        <button class="btn ghost sm edLedger">${ic('edit')} ویرایش</button>
+        <button class="btn bad sm delLedger">${ic('trash')} حذف</button>
+      </div>
+    </div>`;
+  }).join('');
+
+  qsa('.payBtn', wrap).forEach(btn => btn.addEventListener('click', async () => {
+    const card = btn.closest('.ledger');
+    const amount = num(card.querySelector('.payAmt').value);
+    const note = card.querySelector('.payNote').value.trim();
+    if(!amount){ toast('مبلغ را وارد کنید'); return; }
+    const e = state.db.ledger.find(x => x.id === Number(card.dataset.id));
+    if(!e) return;
+    e.payments = e.payments || [];
+    const when = new Date();
+    e.payments.push({ amount, note, dateOnly: isoDay(when), jalali: jFull(when), atISO: when.toISOString() });
+    persist(); renderFinance(); renderDashboard();
+    toast(remainingOf(e) <= 0 ? 'تسویه شد ✓' : 'پرداخت ثبت شد ✓');
+  }));
+  qsa('.delLedger', wrap).forEach(btn => btn.addEventListener('click', async () => {
+    const card = btn.closest('.ledger');
+    const id = Number(card.dataset.id);
+    const idx = state.db.ledger.findIndex(x => x.id === id);
+    if(idx < 0) return;
+    const copy = state.db.ledger[idx];
+    state.db.ledger.splice(idx, 1);
+    persist(); renderFinance(); renderDashboard();
+    toast('تراکنش حذف شد', {
+      actionLabel: 'بازگردانی', duration: 6000,
+      onAction: () => { state.db.ledger.splice(Math.min(idx, state.db.ledger.length), 0, copy); persist(); renderAll(); toast('بازگردانی شد ✓'); }
+    });
+  }));
+  qsa('.edLedger', wrap).forEach(btn => btn.addEventListener('click', () => {
+    const card = btn.closest('.ledger');
+    const e = state.db.ledger.find(x => x.id === Number(card.dataset.id));
+    if(e) openLedgerSheet(e);
+  }));
+}
+
+/* ============================================================
+   12) ledger sheet
+   ============================================================ */
+function openLedgerSheet(entry){
+  const isEdit = entry && entry.id;
+  const e = entry || {};
+  openSheet(isEdit ? 'ویرایش تراکنش' : 'تراکنش مالی جدید', `
+    <div class="form-grid">
+      <div class="field"><label>نام شخص <span class="req">*</span></label>
+        <input id="mPerson" value="${esc(e.person || '')}" placeholder="مثلاً آقای محمدی"></div>
+      <div class="field"><label>شماره تماس (اختیاری)</label>
+        <input id="mPhone" value="${esc(e.phone || '')}" inputmode="tel" style="direction:ltr;text-align:right"></div>
+      <div class="field full"><label>موضوع <span class="req">*</span></label>
+        <input id="mSubject" value="${esc(e.subject || '')}" placeholder="مثلاً کمیسیون فروش پرونده ۵"></div>
+      <div class="field"><label>مبلغ کل (تومان) <span class="req">*</span></label>
+        <input id="mTotal" inputmode="numeric" value="${e.totalAmount ? e.totalAmount : ''}" placeholder="مثلاً ۵۰۰۰۰۰۰۰"></div>
+      <div class="field"><label>پرداخت اولیه (تومان)</label>
+        <input id="mFirstPay" inputmode="numeric" placeholder="اختیاری"></div>
+      <div class="field"><label>تاریخ سررسید</label>
+        <input type="date" id="mDue" value="${esc(e.dueDate || '')}"></div>
+      <div class="field"><label>یادداشت</label>
+        <input id="mNote" value="${esc(e.note || '')}" placeholder="اختیاری"></div>
+    </div>
+    <div class="row gap wrap" style="margin-top:14px">
+      <button class="btn brand" id="saveLedger">ذخیره</button>
+      <button class="btn ghost" id="cancelLedger">انصراف</button>
+    </div>
+  `);
+
+  const body = $('sheetBody');
+  const doSave = async () => {
+    const person = body.querySelector('#mPerson').value.trim();
+    const subject = body.querySelector('#mSubject').value.trim();
+    const total = num(body.querySelector('#mTotal').value);
+    const first = num(body.querySelector('#mFirstPay').value);
+    const due = body.querySelector('#mDue').value || '';
+    const phone = body.querySelector('#mPhone').value.trim();
+    const note = body.querySelector('#mNote').value.trim();
+    if(!person || !subject || !total){ toast('نام، موضوع و مبلغ کل الزامی است'); return; }
+
+    if(isEdit){
+      const t = state.db.ledger.find(x => x.id === e.id);
+      if(t){ Object.assign(t, { person, subject, totalAmount: total, dueDate: due, phone, note }); }
+    } else {
+      const when = new Date();
+      const rec = {
+        id: nextId(), person, subject, phone, note, totalAmount: total, dueDate: due,
+        payments: first > 0 ? [{ amount: first, note: 'پرداخت اولیه', dateOnly: isoDay(when), jalali: jFull(when), atISO: when.toISOString() }] : [],
+        createdJalali: jFull(when)
+      };
+      state.db.ledger.unshift(rec);
+    }
+    persist(); closeSheet(); renderFinance(); renderDashboard();
+    toast(isEdit ? 'تراکنش ویرایش شد ✓' : 'تراکنش ثبت شد ✓');
+  };
+  body.querySelector('#saveLedger').addEventListener('click', doSave);
+  body.querySelector('#cancelLedger').addEventListener('click', closeSheet);
+}
+$('openAddLedger').addEventListener('click', () => openLedgerSheet(null));
+
+/* ============================================================
+   13) settings / backup / seed
+   ============================================================ */
+function csvEscape(v){
+  const s = String(v == null ? '' : v).replace(/"/g, '""');
+  return /[",\n]/.test(s) ? '"' + s + '"' : s;
+}
+function exportCsv(){
+  const head = ['id','category','deal','status','metraj','landArea','rooms','floor','buildYear','owner','phone','address','price','deposit','rent','commissionPct','emkanat','followUp','notes','created'];
+  const rows = state.db.properties.map(p => {
+    const f = p.fields || {};
+    return [p.id, kwOf(CATS,p.category), kwOf(DEALS,p.dealType), kwOf(STATUSES,p.status),
+      f.metraj||'', f.landArea||'', f.rooms||'', f.floor||'', f.buildYear||'',
+      f.ownerName||'', f.phone||'', f.address||'', f.price||'', f.deposit||'', f.rent||'',
+      f.commissionPct||'', (f.emkanat||[]).join('|'), p.followUpDate||'', f.notes||'', p.createdDateOnly||''];
+  });
+  const csv = [head].concat(rows).map(r => r.map(csvEscape).join(',')).join('\r\n');
+  download('vahid-estate-properties.csv', csv, 'text/csv;charset=utf-8');
+}
+/* Saves a fresh copy of this app as an .html file, so it can be moved to
+   Files / iCloud / a hosting service and opened in Safari */
+async function exportSelf(){
+  let html = '';
+  try{
+    const r = await fetch(location.href, { cache:'no-store' });
+    if(r.ok){
+      const t = await r.text();
+      if(t && t.length > 4000) html = t.replace(/^\ufeff/, '');
+    }
+  }catch(e){ /* file:// or blocked: fall through */ }
+  if(!html){
+    html = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+  }
+  download('vahid-estate-pro.html', html, 'text/html;charset=utf-8');
+}
+function exportJson(){
+  download('vahid-estate-backup-' + isoDay() + '.json',
+    JSON.stringify({ app:'vahid-estate-pro', version:2, exportedAt:new Date().toISOString(), db: state.db }, null, 2),
+    'application/json;charset=utf-8');
+}
+function mergeDb(incoming){
+  if(!incoming || typeof incoming !== 'object') return 0;
+  const db = incoming.db || incoming;
+  const props = Array.isArray(db.properties) ? db.properties : [];
+  const ledger = Array.isArray(db.ledger) ? db.ledger : [];
+  const key = p => (toEn((p.fields||{}).phone || '').replace(/\D/g,'')) + '|' + ((p.fields||{}).address || '').trim() + '|' + ((p.fields||{}).metraj || '');
+  const seen = new Set(state.db.properties.map(key));
+  let added = 0;
+  props.forEach(p => {
+    if(seen.has(key(p))) return;
+    seen.add(key(p));
+    const copy = JSON.parse(JSON.stringify(p));
+    copy.id = nextId();
+    state.db.properties.unshift(copy);
+    added++;
+  });
+  const lseen = new Set(state.db.ledger.map(e => (e.person||'') + '|' + (e.subject||'') + '|' + (e.totalAmount||'')));
+  ledger.forEach(e => {
+    const k = (e.person||'') + '|' + (e.subject||'') + '|' + (e.totalAmount||'');
+    if(lseen.has(k)) return;
+    lseen.add(k);
+    const copy = JSON.parse(JSON.stringify(e));
+    copy.id = nextId();
+    state.db.ledger.unshift(copy);
+    added++;
+  });
+  return added;
+}
+
+function seedSample(){
+  const today = new Date();
+  const y = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  const d3 = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 3);
+  const mk = (o) => Object.assign({
+    id: nextId(),
+    createdDateOnly: isoDay(today), createdJalali: jFull(today) + ' ' + clockStr(today),
+    starred: false, followUpDate: '', history: [], photo: null,
+    rawTranscript: 'دادهٔ نمونه'
+  }, o);
+
+  const samples = [
+    mk({ category:'apartment', dealType:'sale', status:'active',
+      fields:{ metraj:112, rooms:3, floor:2, buildYear:1401, phone:'09121234567', ownerName:'آقای رضایی',
+        address:'بلوار امام رضا، نبش کوچه ۱۲، برج یاس، طبقه ۲',
+        price:5300000000, commissionPct:0.5,
+        emkanat:['پارکینگ','آسانسور','انباری','پکیج','تراس'],
+        notes:'کلید دست ماست، بازدید هماهنگ شود.' },
+      followUpDate: isoDay(today) }),
+    mk({ category:'land', dealType:'sale', status:'active',
+      fields:{ landArea:420, phone:'09351112233', ownerName:'آقای کریمی',
+        address:'شهرک صنعتی، قطعه ۴۲، خیابان سوم', price:2800000000, commissionPct:0.5,
+        emkanat:['سند تک برگ','بر اصلی','کوچه باز'], notes:'سند آماده انتقال.' },
+      followUpDate: isoDay(d3), createdDateOnly: isoDay(y), createdJalali: jFull(y) }),
+    mk({ category:'villa', dealType:'rent_mortgage', status:'reserved',
+      fields:{ metraj:210, landArea:340, rooms:4, buildYear:1396, phone:'09123334455', ownerName:'خانم موسوی',
+        address:'ویلا شهر، خیابان چهارم، ویلا شماره ۲۱',
+        deposit:900000000, rent:18000000, commissionPct:0.5,
+        emkanat:['استخر','حیاط','پارکینگ مسقف','سونا','نگهبان'], notes:'قرارداد رزرو شده.' } })
+  ];
+  samples.forEach(s => state.db.properties.unshift(s));
+
+  state.db.ledger.unshift({
+    id: nextId(), person:'آقای رضایی', subject:'کمیسیون فروش پرونده ۱', phone:'09121234567',
+    totalAmount: 26500000, dueDate: isoDay(d3), note:'', createdJalali: jFull(today),
+    payments: [{ amount: 10000000, note:'پرداخت اولیه', dateOnly: isoDay(today), jalali: jFull(today), atISO: today.toISOString() }]
+  });
+  state.db.ledger.unshift({
+    id: nextId(), person:'شرکت عمران سازه', subject:'حق‌الزحمه بازاریابی زمین', phone:'09351112233',
+    totalAmount: 14000000, dueDate: isoDay(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 2)),
+    note:'', createdJalali: jFull(today), payments: []
+  });
+
+  persist(); renderAll();
+  toast('دادهٔ نمونه اضافه شد ✓');
+}
+
+function openSettings(){
+  openSheet('تنظیمات و پشتیبان‌گیری', `
+    <div class="action-grid">
+      <button class="btn ghost" id="sTheme">${ic(state.db.settings.theme === 'dark' ? 'sun' : 'moon')} تغییر تم</button>
+      <button class="btn ghost" id="sSeed">${ic('spark')} دادهٔ نمونه</button>
+      <button class="btn ghost" id="sExport">${ic('down')} خروجی JSON</button>
+      <button class="btn ghost" id="sCsv">${ic('chart')} خروجی CSV املاک</button>
+      <button class="btn ghost" id="sImport">${ic('up')} بازیابی از فایل</button>
+      <button class="btn bad" id="sClear">${ic('trash')} پاک کردن همه</button>
+    </div>
+    <button class="btn ghost wide" id="sSelf" style="margin-top:10px">
+      ${ic('down')} ذخیرهٔ فایل HTML این برنامه (برای سافاری / پشتیبان)
+    </button>
+    <input type="file" id="sFile" accept=".json,application/json" hidden>
+    <p class="hint" style="margin-top:14px;line-height:2">
+      داده‌ها روی همین دستگاه ذخیره می‌شوند. برای اطمینان، هفته‌ای یک‌بار «خروجی JSON» بگیرید و فایل را در «فایل‌های آیفون» نگه دارید.
+      <br>تعداد پرونده‌ها: <b>${toFa(state.db.properties.length)}</b> — تعداد تراکنش‌ها: <b>${toFa(state.db.ledger.length)}</b>
+    </p>
+  `);
+  const body = $('sheetBody');
+
+  body.querySelector('#sTheme').addEventListener('click', () => {
+    applyTheme(state.db.settings.theme === 'dark' ? 'light' : 'dark');
+    persist(); closeSheet();
+  });
+  body.querySelector('#sSeed').addEventListener('click', () => { closeSheet(); seedSample(); });
+  body.querySelector('#sExport').addEventListener('click', exportJson);
+  body.querySelector('#sCsv').addEventListener('click', exportCsv);
+  body.querySelector('#sImport').addEventListener('click', () => body.querySelector('#sFile').click());
+  body.querySelector('#sSelf').addEventListener('click', exportSelf);
+  body.querySelector('#sFile').addEventListener('change', e => {
+    const file = e.target.files && e.target.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try{
+        const text = String(reader.result).replace(/^\ufeff/, '');
+        const data = JSON.parse(text);
+        const added = mergeDb(data);
+        persist(); closeSheet(); renderAll();
+        toast(added ? (toFa(added) + ' مورد اضافه شد ✓') : 'مورد جدیدی نبود');
+      }catch(err){
+        toast('فایل نامعتبر است');
+      }
+    };
+    reader.readAsText(file);
+  });
+  body.querySelector('#sClear').addEventListener('click', async () => {
+    if(!confirm('همهٔ پرونده‌ها و تراکنش‌های مالی پاک شود؟')) return;
+    state.db.properties = [];
+    state.db.ledger = [];
+    state.db.seq = 1;
+    persist(); closeSheet(); renderAll();
+    toast('همهٔ داده‌ها پاک شد', {
+      actionLabel: 'واگرد', duration: 6000,
+      onAction: () => { /* nothing stored; simple message */ toast('پاک شد'); }
+    });
+  });
+}
+$('settingsBtn').addEventListener('click', openSettings);
+
+/* ============================================================
+   14) master render
+   ============================================================ */
+function renderAll(){
+  renderDashboard();
+  renderListings();
+  renderFinance();
+  tickClock();
+}
+
+/* ============================================================
+   15) Persian number words + field extraction
+   ============================================================ */
+const W_ONES = {'صفر':0,'یک':1,'یه':1,'دو':2,'سه':3,'چهار':4,'پنج':5,'شش':6,'شیش':6,'هفت':7,'هشت':8,'نه':9};
+const W_TEENS = {'ده':10,'یازده':11,'دوازده':12,'سیزده':13,'چهارده':14,'پانزده':15,'شانزده':16,'هفده':17,'هجده':18,'نوزده':19};
+const W_TENS = {'بیست':20,'سی':30,'چهل':40,'پنجاه':50,'شصت':60,'هفتاد':70,'هشتاد':80,'نود':90};
+const W_HUND = {'صد':100,'یکصد':100,'یکصد':100,'دویست':200,'سیصد':300,'چهارصد':400,'پانصد':500,'ششصد':600,'هفتصد':700,'هشتصد':800,'نهصد':900};
+const W_MULT = {'هزار':1e3,'میلیون':1e6,'میلیارد':1e9};
+
+function wordOnly(t){ return String(t || '').replace(/[^\u0600-\u06FF]/g, ''); }
+function isNumWord(t){
+  const w = wordOnly(t);
+  return w && (W_ONES[w] !== undefined || W_TEENS[w] !== undefined || W_TENS[w] !== undefined || W_HUND[w] !== undefined);
+}
+function isNumToken(t){
+  return /^\d+$/.test(String(t || '')) || isNumWord(t);
+}
+
+/* Parses "دو میلیارد و پانصد میلیون" -> 2500000000, and "صد و ده" -> 110.
+   Skips leading non-numeric words, stops at the first unrelated word. */
+function faParseAmount(text){
+  const toks = toEn(text).replace(/[٬,،]/g, ' ').split(/\s+/).filter(Boolean);
+  let i = 0;
+  while(i < toks.length && !isNumToken(toks[i])) i++;
+  if(i >= toks.length) return 0;
+  let total = 0, cur = 0, any = false;
+  for(; i < toks.length; i++){
+    const raw = toks[i];
+    if(/^\d+$/.test(raw)){ cur += Number(raw); any = true; continue; }
+    const w = wordOnly(raw);
+    if(!w) break;
+    if(w === 'و') continue;
+    if(W_ONES[w] !== undefined){ cur += W_ONES[w]; any = true; continue; }
+    if(W_TEENS[w] !== undefined){ cur += W_TEENS[w]; any = true; continue; }
+    if(W_TENS[w] !== undefined){ cur += W_TENS[w]; any = true; continue; }
+    if(W_HUND[w] !== undefined){ cur += W_HUND[w]; any = true; continue; }
+    if(W_MULT[w] !== undefined){ total += (cur || 1) * W_MULT[w]; cur = 0; any = true; continue; }
+    break;
+  }
+  return any ? total + cur : 0;
+}
+
+function extractMetraj(t){
+  let m = t.match(/(\d{2,5})\s*(?:متر\s*مربع|مترمربع|متری|متراژ|متر)/);
+  if(m) return Number(m[1]);
+  m = t.match(/متراژ\D{0,8}(\d{2,5})/);
+  if(m) return Number(m[1]);
+  let i = t.search(/متر\s*مربع|مترمربع|متری|متر/);
+  if(i > 0){
+    const v = faParseAmount(t.slice(Math.max(0, i - 42), i));
+    if(v >= 20 && v <= 99000) return v;
+  }
+  i = t.search(/متراژ/);
+  if(i > -1){
+    const v = faParseAmount(t.slice(i, i + 42));
+    if(v >= 20 && v <= 99000) return v;
+  }
+  return 0;
+}
+function extractLandArea(t){
+  let m = t.match(/(?:مساحت\s*زمین|عرصه|زمین)\D{0,10}(\d{2,5})/);
+  if(m) return Number(m[1]);
+  m = t.match(/(\d{2,5})\s*(?:متر\s*مربع|متر)?\s*(?:زمین|عرصه)/);
+  if(m) return Number(m[1]);
+  const i = t.search(/مساحت\s*زمین|عرصه/);
+  if(i > -1){
+    const v = faParseAmount(t.slice(i, i + 42));
+    if(v >= 20 && v <= 99000) return v;
+  }
+  return 0;
+}
+function extractRooms(t){
+  const map = {'یک':1,'یه':1,'دو':2,'سه':3,'چهار':4,'پنج':5,'شش':6,'شیش':6};
+  const m = t.match(/(\d|یک|یه|دو|سه|چهار|پنج|شش|شیش)\s*خواب/);
+  if(!m) return 0;
+  return /^\d$/.test(m[1]) ? Number(m[1]) : (map[m[1]] || 0);
+}
+function extractFloor(t){
+  const map = {'اول':1,'دوم':2,'سوم':3,'چهارم':4,'پنجم':5,'ششم':6,'هفتم':7,'هشتم':8,'نهم':9,'دهم':10};
+  let m = t.match(/طبقه\s*(?:ی\s*)?(\d{1,2})/);
+  if(m) return Number(m[1]);
+  m = t.match(/(\d{1,2})\s*طبقه/);
+  if(m) return Number(m[1]);
+  m = t.match(/طبقه\s*(اول|دوم|سوم|چهارم|پنجم|ششم|هفتم|هشتم|نهم|دهم)/);
+  if(m) return map[m[1]] || 0;
+  if(/همکف|زیرزمین/.test(t)) return 0;
+  return 0;
+}
+function extractYear(t){
+  const m = t.match(/(?:سال\s*ساخت|سال\s*بنا|ساخت)\D{0,8}(1[34]\d{2}|\d{2})/);
+  if(!m) return 0;
+  let y = Number(m[1]);
+  if(y < 100) y += 1400;
+  return (y >= 1300 && y <= 1430) ? y : 0;
+}
+function extractPhone(t){
+  const digits = toEn(t).replace(/\D/g, '');
+  let m = digits.match(/09\d{9}/);
+  if(m) return m[0];
+  m = digits.match(/9\d{9}/);
+  if(m) return '0' + m[0];
+  return '';
+}
+function extractOwner(raw){
+  const m = toEn(raw).match(/(آقای|خانم|آقا|خانوم|شرکت|دکتر|مهندس|آقای)\s+([\u0600-\u06FF]{2,18})/);
+  return m ? (m[1] + ' ' + m[2]) : '';
+}
+const ADDR_STOP = ['متراژ','متر مربع','مترمربع','امکانات','شماره مالک','شماره تماس','شماره تلفن','تلفن','قیمت','مبلغ','ودیعه','رهن','اجاره','مالک','خواب','طبقه','سال ساخت','نوع ملک'];
+function extractAddress(raw){
+  const keys = ['آدرس','ادرس','نشانی','آدرسی','واقع در'];
+  let idx = -1, klen = 0;
+  keys.forEach(k => {
+    const p = raw.indexOf(k);
+    if(p > -1 && (idx === -1 || p < idx)){ idx = p; klen = k.length; }
+  });
+  if(idx === -1) return '';
+  let rest = raw.slice(idx + klen);
+  let cut = rest.length;
+  ADDR_STOP.forEach(k => {
+    const p = rest.indexOf(k);
+    if(p > 0 && p < cut) cut = p;
+  });
+  let out = rest.slice(0, cut).trim();
+  // drop a trailing "شماره تماس ۰۹۱۲…" / bare phone that followed the address
+  out = out.replace(/[\s،,]*(?:شماره\s*(?:تماس|تلفن|مالک|موبایل)?|تلفن|تماس|موبایل|همراه)\s*[:،]?\s*(?:0?9\d{9})?\s*$/, '').trim();
+  out = out.replace(/[\s،,]*0?9\d{9}\s*$/, '').trim();
+  out = out.replace(/^[\s,،:؛.\-]+/, '').replace(/[\s,،:؛.\-]+$/, '');
+  return toFa(out);
+}
+function scanMoneyDigits(t){
+  const mult = {'هزار':1e3,'میلیون':1e6,'میلیارد':1e9};
+  const re = /(\d+(?:[.,]\d+)?)\s*(هزار|میلیون|میلیارد)/g;
+  let m, best = 0;
+  while((m = re.exec(t))){
+    const v = Number(String(m[1]).replace(',', '.')) * mult[m[2]];
+    if(v > best) best = v;
+  }
+  return best;
+}
+/* tries every occurrence of a keyword and returns the first amount that is
+   big enough — so "اجاره ۹۰ متری ... اجاره ماهانه ۴۵ میلیون" finds 45 million */
+function keywordAmount(t, re, min){
+  re.lastIndex = 0;
+  let m;
+  while((m = re.exec(t))){
+    const rest = t.slice(m.index + m[0].length, m.index + m[0].length + 56);
+    const v = faParseAmount(rest);
+    if(v >= min) return v;
+  }
+  return 0;
+}
+function extractPrice(t, deal){
+  // never let the owner's phone number be read as a price
+  const noPhone = t.replace(/0?9\d{9}/g, ' ');
+  const re = /(?:قیمت\s*کل|قیمت|مبلغ|فروش\s*به|فروش)\s*[:،]?\s*/g;
+  const v = keywordAmount(noPhone, re, 1000000);
+  if(v >= 1000000) return v;
+  // for rentals the figures are deposit + monthly rent, not a sale price
+  if(deal === 'rent' || deal === 'rent_mortgage' || deal === 'mortgage') return 0;
+  const scan = scanMoneyDigits(noPhone);
+  if(scan >= 1000000) return scan;
+  // largest bare number over a million (e.g. "۵۳۰۰۰۰۰۰۰۰")
+  let best = 0;
+  (noPhone.match(/\d{7,}/g) || []).forEach(s => { const n = Number(s); if(n > best) best = n; });
+  return best >= 1000000 ? best : 0;
+}
+function extractDeposit(t){
+  return keywordAmount(t, /(?:ودیعه|پیش‌پرداخت|پیش\s*پرداخت|رهن\s*کامل|رهن)\s*(?:کامل)?\s*[:،]?\s*/g, 1000000);
+}
+function extractRent(t){
+  return keywordAmount(t, /اجاره\s*(?:ماهانه|ماهی|ماه)?\s*[:،]?\s*/g, 100000);
+}
+function detectDeal(raw){
+  const hasRent = /اجاره|کرایه/.test(raw);
+  const hasMortgage = /رهن|ودیعه/.test(raw);
+  if(hasRent && hasMortgage) return 'rent_mortgage';
+  if(/رهن\s*کامل/.test(raw)) return 'mortgage';
+  if(hasRent) return 'rent';
+  if(/فروش|خرید|فروشی/.test(raw)) return 'sale';
+  return '';
+}
+function detectCategory(raw){
+  const pairs = [];
+  CATS.forEach(c => c.kw.forEach(k => pairs.push({ k, cat: c.k })));
+  pairs.sort((a, b) => b.k.length - a.k.length);
+  for(const p of pairs){ if(raw.indexOf(p.k) > -1) return p.cat; }
+  return '';
+}
+function detectEmkanat(raw){
+  const out = [];
+  const flat = raw.replace(/\u200c/g, ' ');
+  EMK.forEach(k => {
+    const kk = k.replace(/\u200c/g, ' ');
+    if(flat.indexOf(kk) > -1 && out.indexOf(k) === -1) out.push(k);
+  });
+  return out;
+}
+/* joins "0912 123 4567" (spoken with pauses) into one number, without
+   touching other numbers such as metraj */
+function joinPhoneDigits(t){
+  return t.replace(/(\d(?:[\s-]?\d){9,12})/g, m => {
+    const d = m.replace(/[\s-]/g, '');
+    return /^0?9\d{9}$/.test(d) ? d : m;
+  });
+}
+function extractAll(raw){
+  const t = joinPhoneDigits(toEn(raw).replace(/\u200c/g, ' '));
+  const deal = detectDeal(raw);
+  return {
+    category: detectCategory(raw),
+    deal: deal,
+    metraj: extractMetraj(t),
+    landArea: extractLandArea(t),
+    rooms: extractRooms(t),
+    floor: extractFloor(t),
+    buildYear: extractYear(t),
+    phone: extractPhone(t),
+    ownerName: extractOwner(raw),
+    address: extractAddress(t),
+    price: extractPrice(t, deal),
+    deposit: extractDeposit(t),
+    rent: extractRent(t),
+    emkanat: detectEmkanat(raw)
+  };
+}
+
+/* ============================================================
+   16) record view: chips, form, mic, photo, draft
+   ============================================================ */
+function buildSelects(){
+  $('fCategory').innerHTML = CATS.map(c => `<option value="${c.k}">${c.label}</option>`).join('');
+  $('fDeal').innerHTML = DEALS.map(d => `<option value="${d.k}">${d.label}</option>`).join('');
+  $('fStatus').innerHTML = STATUSES.map(s => `<option value="${s.k}">${s.label}</option>`).join('');
+}
+
+function renderRecordChips(){
+  const cc = $('catChips');
+  cc.innerHTML = CATS.map(c => `<button class="chip ${state.rec.cat===c.k?'on':''}" data-c="${c.k}">${c.label}</button>`).join('');
+  qsa('.chip', cc).forEach(b => b.addEventListener('click', () => setRecCat(b.dataset.c)));
+
+  const dc = $('dealChips');
+  dc.innerHTML = DEALS.map(d => `<button class="chip ${state.rec.deal===d.k?'on':''}" data-d="${d.k}">${d.label}</button>`).join('');
+  qsa('.chip', dc).forEach(b => b.addEventListener('click', () => setRecDeal(b.dataset.d)));
+}
+function setRecCat(k){ state.rec.cat = k; $('fCategory').value = k; renderRecordChips(); saveDraft(); }
+function setRecDeal(k){ state.rec.deal = k; $('fDeal').value = k; renderRecordChips(); saveDraft(); }
+
+function renderChips(){
+  const wrap = $('chipsInput');
+  const input = $('fEmkanatInput');
+  qsa('.chip-tag', wrap).forEach(el => el.remove());
+  state.rec.emkanat.forEach((label, i) => {
+    const tag = document.createElement('span');
+    tag.className = 'chip-tag';
+    tag.innerHTML = esc(label) + ' <button type="button" data-i="' + i + '" aria-label="حذف">×</button>';
+    wrap.insertBefore(tag, input);
+  });
+  qsa('.chip-tag button', wrap).forEach(b => b.addEventListener('click', () => {
+    state.rec.emkanat.splice(Number(b.dataset.i), 1);
+    renderChips(); renderKwSuggest(); saveDraft();
+  }));
+}
+function renderKwSuggest(){
+  const box = $('kwSuggest');
+  const rest = EMK.filter(k => state.rec.emkanat.indexOf(k) === -1).slice(0, 16);
+  box.innerHTML = rest.map(k => `<span data-k="${esc(k)}">+ ${esc(k)}</span>`).join('');
+  qsa('span', box).forEach(s => s.addEventListener('click', () => {
+    if(state.rec.emkanat.indexOf(s.dataset.k) === -1) state.rec.emkanat.push(s.dataset.k);
+    renderChips(); renderKwSuggest(); saveDraft();
+  }));
+}
+$('fEmkanatInput').addEventListener('keydown', e => {
+  if(e.key === 'Enter'){
+    e.preventDefault();
+    const v = e.target.value.trim();
+    if(v && state.rec.emkanat.indexOf(v) === -1) state.rec.emkanat.push(v);
+    e.target.value = '';
+    renderChips(); renderKwSuggest(); saveDraft();
+  }
+});
+
+function renderPhotoPreview(){
+  const box = $('photoPreview');
+  const clearBtn = $('photoClearBtn');
+  if(state.rec.photo){
+    box.innerHTML = `<img src="${state.rec.photo}" alt="عکس ملک">`;
+    clearBtn.hidden = false;
+  } else {
+    box.innerHTML = '';
+    clearBtn.hidden = true;
+  }
+}
+$('photoInput').addEventListener('change', e => {
+  const file = e.target.files && e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      try{
+        const max = 720;
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * scale);
+        c.height = Math.round(img.height * scale);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        state.rec.photo = c.toDataURL('image/jpeg', 0.72);
+      }catch(err){ state.rec.photo = reader.result; }
+      renderPhotoPreview(); saveDraft();
+    };
+    img.onerror = () => { state.rec.photo = reader.result; renderPhotoPreview(); saveDraft(); };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+  e.target.value = '';
+});
+$('photoClearBtn').addEventListener('click', () => {
+  state.rec.photo = null; renderPhotoPreview(); saveDraft();
+});
+
+/* ---------- form read / write ---------- */
+function readForm(){
+  return {
+    metraj: num($('fMetraj').value),
+    landArea: num($('fLandArea').value),
+    rooms: num($('fRooms').value),
+    floor: num($('fFloor').value),
+    buildYear: num($('fBuildYear').value),
+    price: num($('fPrice').value),
+    deposit: num($('fDeposit').value),
+    rent: num($('fRent').value),
+    commissionPct: num($('fCommission').value),
+    phone: toEn($('fPhone').value).replace(/[^\d+]/g, ''),
+    ownerName: $('fOwnerName').value.trim(),
+    address: $('fAddress').value.trim(),
+    notes: $('fNotes').value.trim(),
+    emkanat: state.rec.emkanat.slice()
+  };
+}
+function writeForm(f){
+  f = f || {};
+  $('fMetraj').value = num(f.metraj) ? toFa(num(f.metraj)) : '';
+  $('fLandArea').value = num(f.landArea) ? toFa(num(f.landArea)) : '';
+  $('fRooms').value = num(f.rooms) ? toFa(num(f.rooms)) : '';
+  $('fFloor').value = (f.floor === 0 || num(f.floor)) ? toFa(num(f.floor)) : '';
+  $('fBuildYear').value = num(f.buildYear) ? toFa(num(f.buildYear)) : '';
+  $('fPrice').value = num(f.price) ? toFa(num(f.price)) : '';
+  $('fDeposit').value = num(f.deposit) ? toFa(num(f.deposit)) : '';
+  $('fRent').value = num(f.rent) ? toFa(num(f.rent)) : '';
+  $('fPhone').value = f.phone ? toFa(String(f.phone)) : '';
+  $('fOwnerName').value = f.ownerName || '';
+  $('fAddress').value = f.address || '';
+  $('fNotes').value = f.notes || '';
+  $('fCommission').value = toFa(String(num(f.commissionPct) || DEFAULTS.commissionPct));
+}
+function showReviewPanel(title){
+  $('reviewTitle').textContent = title || 'بازبینی و تکمیل اطلاعات';
+  $('reviewPanel').hidden = false;
+}
+
+/* ---------- extraction into the form ---------- */
+function applyExtraction(raw){
+  const x = extractAll(raw);
+  // infer the property type when it was never said out loud
+  if(!x.category && (x.rooms || x.floor || x.buildYear)) x.category = 'apartment';
+  if(x.category) setRecCat(x.category);
+  if(x.deal) setRecDeal(x.deal);
+  // for land & garden the main figure is the land area, not the built area
+  if((x.category === 'land' || x.category === 'garden') && !x.landArea && x.metraj){
+    x.landArea = x.metraj;
+    x.metraj = 0;
+    $('fMetraj').value = '';
+  }
+  if(x.metraj) $('fMetraj').value = toFa(x.metraj);
+  if(x.landArea) $('fLandArea').value = toFa(x.landArea);
+  if(x.rooms) $('fRooms').value = toFa(x.rooms);
+  if(x.floor !== 0) $('fFloor').value = toFa(x.floor);
+  if(x.buildYear) $('fBuildYear').value = toFa(x.buildYear);
+  if(x.price) $('fPrice').value = toFa(x.price);
+  if(x.deposit) $('fDeposit').value = toFa(x.deposit);
+  if(x.rent) $('fRent').value = toFa(x.rent);
+  if(x.phone) $('fPhone').value = toFa(x.phone);
+  if(x.ownerName) $('fOwnerName').value = x.ownerName;
+  if(x.address) $('fAddress').value = x.address;
+  x.emkanat.forEach(k => { if(state.rec.emkanat.indexOf(k) === -1) state.rec.emkanat.push(k); });
+  renderChips(); renderKwSuggest();
+  saveDraft();
+  return x;
+}
+
+/* ---------- mic ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recog = null, isRecording = false, finalText = '', recTimer = null, recStart = 0;
+let wantRec = false, autoRestarts = 0;
+
+function initWave(){
+  const wrap = $('waveBars');
+  wrap.innerHTML = '';
+  for(let i = 0; i < 20; i++) wrap.appendChild(document.createElement('span'));
+}
+function animateWave(on){
+  const wrap = $('waveBars');
+  wrap.classList.toggle('live', on);
+  clearInterval(animateWave._t);
+  if(on){
+    animateWave._t = setInterval(() => {
+      qsa('span', wrap).forEach(s => { s.style.height = (4 + Math.random() * 19) + 'px'; });
+    }, 130);
+  } else {
+    qsa('span', wrap).forEach(s => { s.style.height = '5px'; });
+  }
+}
+function stopRecTimer(){
+  clearInterval(recTimer); recTimer = null;
+  $('micTimer').textContent = '';
+}
+function startRecTimer(){
+  recStart = Date.now();
+  $('micTimer').textContent = 'زمان: ۰۰:۰۰';
+  clearInterval(recTimer);
+  recTimer = setInterval(() => {
+    const s = Math.floor((Date.now() - recStart) / 1000);
+    $('micTimer').textContent = 'زمان: ' + toFa(String(Math.floor(s/60)).padStart(2,'0') + ':' + String(s%60).padStart(2,'0'));
+  }, 500);
+}
+function setMicUI(on){
+  isRecording = on;
+  $('micOrb').classList.toggle('rec', on);
+  $('micIcon').innerHTML = on
+    ? '<rect x="7" y="7" width="10" height="10" rx="2"/>'
+    : '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0"/><path d="M12 18v4"/>';
+  $('micStatus').textContent = on ? 'در حال شنیدن… برای پایان دوباره لمس کنید' : 'برای شروع ضبط لمس کنید';
+  animateWave(on);
+  if(on) startRecTimer(); else stopRecTimer();
+}
+function startRecording(){
+  if(!recog) return;
+  finalText = '';
+  autoRestarts = 0;
+  wantRec = true;
+  const tb = $('transcriptBox');
+  tb.classList.remove('empty');
+  tb.textContent = '';
+  $('reviewPanel').hidden = true;
+  try{ recog.start(); }catch(e){ /* ignore double-start */ }
+}
+function stopRecording(){
+  if(!recog) return;
+  wantRec = false;
+  try{ recog.stop(); }catch(e){ /* ignore */ }
+}
+
+function initMic(){
+  initWave();
+  if(!SR){
+    $('unsupportedBanner').hidden = false;
+    $('micOrb').disabled = true;
+    $('micStatus').textContent = 'تشخیص گفتار در این مرورگر نیست';
+    return;
+  }
+  recog = new SR();
+  recog.lang = 'fa-IR';
+  recog.continuous = true;
+  recog.interimResults = true;
+  recog.maxAlternatives = 1;
+
+  recog.onstart = () => setMicUI(true);
+  recog.onresult = ev => {
+    let interim = '';
+    for(let i = ev.resultIndex; i < ev.results.length; i++){
+      const t = ev.results[i][0].transcript;
+      if(ev.results[i].isFinal) finalText += t + ' ';
+      else interim += t;
+    }
+    const tb = $('transcriptBox');
+    tb.innerHTML = esc(finalText) + '<span class="interim">' + esc(interim) + '</span>';
+  };
+  recog.onerror = ev => {
+    if(ev.error === 'no-speech') return;
+    if(ev.error === 'not-allowed' || ev.error === 'service-not-allowed'){
+      toast('اجازهٔ میکروفون داده نشد؛ از تنظیمات مرورگر اجازه دهید');
+    } else {
+      toast('خطا در ضبط: ' + ev.error);
+    }
+  };
+  recog.onend = () => {
+    // Safari / iOS ends the session after a while: keep listening if the
+    // user has not stopped, so long dictations are not cut in half
+    if(wantRec && autoRestarts < 6 && finalText.trim().length > 0){
+      autoRestarts++;
+      try{ recog.start(); return; }catch(e){ /* fall through */ }
+    }
+    wantRec = false;
+    setMicUI(false);
+    const text = finalText.trim();
+    if(text){
+      openReviewFromText(text);
+    }
+  };
+  $('micOrb').addEventListener('click', () => {
+    if(isRecording) stopRecording(); else startRecording();
+  });
+}
+
+function openReviewFromText(rawText){
+  $('fRawTranscript').value = rawText;
+  const x = applyExtraction(rawText);
+  showReviewPanel(state.rec.editingId ? ('ویرایش پرونده ' + toFa(state.rec.editingId)) : 'بازبینی و تکمیل اطلاعات');
+  let found = [];
+  if(x.metraj) found.push('متراژ');
+  if(x.phone) found.push('شماره');
+  if(x.address) found.push('آدرس');
+  if(x.price) found.push('قیمت');
+  if(x.emkanat.length) found.push('امکانات');
+  toast(found.length ? ('استخراج شد: ' + found.join('، ') + ' — بررسی کنید') : 'متن ثبت شد؛ فیلدها را کامل کنید', { duration: 3400 });
+  $('reviewPanel').scrollIntoView({ behavior:'smooth', block:'start' });
+  saveDraft();
+}
+
+/* ---------- manual / dictation mode ---------- */
+$('manualBtn').addEventListener('click', () => {
+  const tb = $('transcriptBox');
+  tb.classList.remove('empty');
+  tb.textContent = 'در کادر پایین فرم بنویسید یا با میکروفون صفحه‌کلید آیفون دیکته کنید، بعد «استخراج خودکار» را بزنید.';
+  showReviewPanel(state.rec.editingId ? ('ویرایش پرونده ' + toFa(state.rec.editingId)) : 'ورود دستی / دیکته');
+  if(!$('fMetraj').value && !$('fAddress').value){
+    $('fCommission').value = toFa(String(DEFAULTS.commissionPct));
+  }
+  $('fRawTranscript').focus();
+  $('reviewPanel').scrollIntoView({ behavior:'smooth', block:'start' });
+});
+$('reExtractBtn').addEventListener('click', () => {
+  const text = $('fRawTranscript').value.trim();
+  if(!text){ toast('اول متن را در کادر پایین بنویسید یا دیکته کنید'); return; }
+  const x = applyExtraction(text);
+  const parts = [];
+  if(x.metraj) parts.push('متراژ ' + fnum(x.metraj));
+  if(x.phone) parts.push('شماره');
+  if(x.address) parts.push('آدرس');
+  if(x.price) parts.push('قیمت');
+  if(x.emkanat.length) parts.push(toFa(x.emkanat.length) + ' امکان');
+  toast(parts.length ? ('استخراج شد: ' + parts.join('، ')) : 'چیزی پیدا نشد؛ فیلدها را دستی پر کنید');
+});
+
+/* ---------- draft ---------- */
+let draftT = null;
+function saveDraft(){
+  clearTimeout(draftT);
+  draftT = setTimeout(async () => {
+    const f = readForm();
+    const raw = $('fRawTranscript').value;
+    const hasContent = raw.trim() || f.address || f.phone || f.metraj || f.landArea ||
+                       (f.emkanat || []).length || num(f.price) || num(f.deposit);
+    if(!hasContent) return;
+    try{
+      await store.set('draft', JSON.stringify({
+        f, cat: state.rec.cat, deal: state.rec.deal, status: state.rec.status,
+        photo: state.rec.photo || null, editingId: state.rec.editingId,
+        raw, at: jFull() + ' ' + clockStr()
+      }), false);
+    }catch(e){ /* ignore draft failures */ }
+  }, 700);
+}
+async function clearDraft(){
+  clearTimeout(draftT);
+  try{ await store.set('draft', '', false); }catch(e){}
+}
+async function restoreDraft(){
+  try{
+    const r = await store.get('draft', false);
+    if(!r || !r.value) return;
+    const d = JSON.parse(r.value);
+    if(!d || !d.f) return;
+    const f = d.f;
+    const hasContent = (d.raw || '').trim() || f.address || f.phone || num(f.metraj) || (f.emkanat || []).length;
+    if(!hasContent) return;
+
+    state.rec.cat = d.cat || state.rec.cat;
+    state.rec.deal = d.deal || state.rec.deal;
+    state.rec.status = d.status || state.rec.status;
+    state.rec.emkanat = (f.emkanat || []).slice();
+    state.rec.photo = d.photo || null;
+    state.rec.editingId = d.editingId || null;
+
+    $('fCategory').value = state.rec.cat;
+    $('fDeal').value = state.rec.deal;
+    $('fStatus').value = state.rec.status;
+    writeForm(f);
+    $('fRawTranscript').value = d.raw || '';
+    renderRecordChips(); renderChips(); renderKwSuggest(); renderPhotoPreview();
+    showReviewPanel(state.rec.editingId ? ('ویرایش پرونده ' + toFa(state.rec.editingId)) : 'بازبینی و تکمیل اطلاعات');
+    $('draftHint').hidden = false;
+    $('draftHint').textContent = 'پیش‌نویس ذخیره‌شده بازیابی شد' + (d.at ? ' (' + d.at + ')' : '');
+    const tb = $('transcriptBox');
+    tb.classList.remove('empty');
+    tb.textContent = d.raw || 'پیش‌نویس بازیابی شد — فیلدها را بررسی کنید.';
+  }catch(e){ /* ignore */ }
+}
+
+/* ---------- save / discard / edit ---------- */
+function resetRecord(){
+  state.rec.editingId = null;
+  state.rec.emkanat = [];
+  state.rec.photo = null;
+  state.rec.cat = state.rec.cat || DEFAULTS.cat;
+  state.rec.deal = state.rec.deal || DEFAULTS.deal;
+  state.rec.status = state.rec.status || DEFAULTS.status;
+
+  writeForm({ commissionPct: DEFAULTS.commissionPct });
+  $('fCategory').value = state.rec.cat;
+  $('fDeal').value = state.rec.deal;
+  $('fStatus').value = state.rec.status;
+  $('fFollowUp').value = '';
+  $('fRawTranscript').value = '';
+  $('reviewPanel').hidden = true;
+  $('draftHint').hidden = true;
+  $('reviewPanel').querySelectorAll('input,textarea').forEach(el => { el.value = el.id === 'fCommission' ? toFa(String(DEFAULTS.commissionPct)) : ''; });
+  const tb = $('transcriptBox');
+  tb.textContent = 'متن گفتار اینجا نوشته می‌شود…';
+  tb.classList.add('empty');
+  finalText = '';
+  renderChips(); renderKwSuggest(); renderPhotoPreview(); renderRecordChips();
+  clearDraft();
+}
+
+async function saveProperty(){
+  const f = readForm();
+  if(!f.address){ toast('آدرس پرونده را وارد کنید'); return; }
+  if(!f.phone || f.phone.length < 8){ toast('شمارهٔ تماس مالک را درست وارد کنید'); return; }
+  if(!f.metraj && !f.landArea){ toast('متراژ یا مساحت زمین را وارد کنید'); return; }
+
+  const now = new Date();
+  const stamp = jFull(now) + ' ' + clockStr(now);
+  const raw = $('fRawTranscript').value.trim();
+  const follow = $('fFollowUp').value || '';
+
+  if(state.rec.editingId){
+    const p = state.db.properties.find(x => x.id === state.rec.editingId);
+    if(p){
+      p.category = state.rec.cat;
+      p.dealType = state.rec.deal;
+      p.status = state.rec.status;
+      p.fields = f;
+      p.photo = state.rec.photo || null;
+      p.followUpDate = follow;
+      p.rawTranscript = raw;
+      p.history = p.history || [];
+      p.history.push({ atJalali: stamp, text: 'پرونده ویرایش شد' });
+      persist(); renderAll();
+      toast('پروندهٔ ' + toFa(p.id) + ' به‌روزرسانی شد ✓');
+    }
+    resetRecord();
+    return;
+  }
+
+  const dup = state.db.properties.find(p =>
+    (p.fields || {}).phone === f.phone && (p.fields || {}).address === f.address);
+  if(dup && !confirm('پروندهٔ مشابهی با همین شماره و آدرس ثبت شده (پرونده ' + toFa(dup.id) + '). باز هم ذخیره شود؟')) return;
+
+  const rec = {
+    id: nextId(),
+    category: state.rec.cat,
+    dealType: state.rec.deal,
+    status: state.rec.status,
+    fields: f,
+    photo: state.rec.photo || null,
+    rawTranscript: raw,
+    createdDateOnly: isoDay(now),
+    createdJalali: stamp,
+    followUpDate: follow,
+    starred: false,
+    history: [{ atJalali: stamp, text: 'پرونده ثبت شد' }]
+  };
+  state.db.properties.unshift(rec);
+  persist(); renderAll();
+  toast('پروندهٔ ' + toFa(rec.id) + ' ذخیره شد ✓', { actionLabel:'مشاهده', onAction: () => goView('listings'), duration: 4200 });
+  resetRecord();
+}
+$('saveProp').addEventListener('click', saveProperty);
+$('discardProp').addEventListener('click', () => { resetRecord(); toast('انصراف داده شد'); });
+$('reviewClose').addEventListener('click', () => { $('reviewPanel').hidden = true; saveDraft(); });
+
+function startEdit(p){
+  const f = p.fields || {};
+  state.rec.editingId = p.id;
+  state.rec.cat = p.category;
+  state.rec.deal = p.dealType;
+  state.rec.status = p.status;
+  state.rec.emkanat = (f.emkanat || []).slice();
+  state.rec.photo = p.photo || null;
+
+  goView('record');
+  $('fCategory').value = p.category;
+  $('fDeal').value = p.dealType;
+  $('fStatus').value = p.status;
+  writeForm(f);
+  $('fFollowUp').value = p.followUpDate || '';
+  $('fRawTranscript').value = p.rawTranscript || '';
+  renderRecordChips(); renderChips(); renderKwSuggest(); renderPhotoPreview();
+  showReviewPanel('ویرایش پرونده ' + toFa(p.id));
+  $('reviewPanel').scrollIntoView({ behavior:'smooth', block:'start' });
+  saveDraft();
+}
+
+/* save draft on any form edit */
+$('reviewPanel').addEventListener('input', saveDraft);
+$('reviewPanel').addEventListener('change', e => {
+  if(e.target.id === 'fCategory') setRecCat(e.target.value);
+  if(e.target.id === 'fDeal') setRecDeal(e.target.value);
+  if(e.target.id === 'fStatus') state.rec.status = e.target.value;
+  saveDraft();
+});
+
+/* ============================================================
+   17) listings toolbar + voice search
+   ============================================================ */
+$('searchInput').addEventListener('input', e => { state.ui.q = e.target.value; renderListings(); });
+$('sortSelect').addEventListener('change', e => { state.ui.sort = e.target.value; renderListings(); });
+
+function initSearchVoice(){
+  const btn = $('searchMicBtn');
+  if(!SR){ btn.disabled = true; return; }
+  const s = new SR();
+  s.lang = 'fa-IR';
+  s.interimResults = false;
+  s.continuous = false;
+  s.onstart = () => { btn.classList.add('on'); toast('بگویید چه چیزی جستجو شود…'); };
+  s.onend = () => btn.classList.remove('on');
+  s.onerror = () => btn.classList.remove('on');
+  s.onresult = ev => {
+    const text = ev.results[0][0].transcript;
+    $('searchInput').value = text;
+    state.ui.q = text;
+    renderListings();
+  };
+  btn.addEventListener('click', () => { try{ s.start(); }catch(e){} });
+}
+
+/* ============================================================
+   18) init
+   ============================================================ */
+async function init(){
+  await loadDb();
+  applyTheme(state.db.settings.theme || 'light');
+  buildSelects();
+  renderRecordChips();
+  renderChips();
+  renderKwSuggest();
+  renderPhotoPreview();
+  $('fCategory').value = state.rec.cat;
+  $('fDeal').value = state.rec.deal;
+  $('fStatus').value = state.rec.status;
+  $('fCommission').value = toFa(String(DEFAULTS.commissionPct));
+
+  initMic();
+  initSearchVoice();
+  await restoreDraft();
+
+  tickClock();
+  setInterval(tickClock, 20000);
+  renderAll();
+  goView('dashboard');
+}
+init();
+
+/* keep data safe on background/unload */
+document.addEventListener('visibilitychange', () => { if(document.hidden) doPersist(); });
+window.addEventListener('pagehide', () => { doPersist(); });
+
+})();
+</script>
+</body>
+</html>
