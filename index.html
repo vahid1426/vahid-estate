@@ -1912,9 +1912,31 @@ function extractLandArea(t){
 }
 function extractRooms(t){
   const map = {'یک':1,'یه':1,'دو':2,'سه':3,'چهار':4,'پنج':5,'شش':6,'شیش':6};
-  const m = t.match(/(\d|یک|یه|دو|سه|چهار|پنج|شش|شیش)\s*خواب/);
-  if(!m) return 0;
-  return /^\d$/.test(m[1]) ? Number(m[1]) : (map[m[1]] || 0);
+  const val = w => /^\d$/.test(w) ? Number(w) : (map[w] || 0);
+  let m = t.match(/(\d|یک|یه|دو|سه|چهار|پنج|شش|شیش)\s*خواب/);
+  if(m) return val(m[1]);
+  // "خواب دو" — the number said after the word
+  m = t.match(/خواب\s*(?:های)?\s*(\d|یک|یه|دو|سه|چهار|پنج|شش|شیش)/);
+  if(m) return val(m[1]);
+  return 0;
+}
+/* "پیگیری فردا" -> tomorrow's date, "پیگیری هفته بعد" -> next week */
+function extractFollowUp(raw){
+  if(!/پیگیری|یادآوری/.test(raw)) return '';
+  const today = new Date(); today.setHours(0,0,0,0);
+  const add = n => { const d = new Date(today); d.setDate(d.getDate() + n); return isoDay(d); };
+  if(/پس\s*فردا/.test(raw)) return add(2);
+  if(/فردا/.test(raw)) return add(1);
+  if(/امروز/.test(raw)) return add(0);
+  if(/هفته\s*(بعد|آینده|دیگه)/.test(raw)) return add(7);
+  if(/دو\s*هفته/.test(raw)) return add(14);
+  if(/ماه\s*(بعد|آینده)/.test(raw)) return add(30);
+  if(/آخر\s*هفته/.test(raw)){
+    const d = new Date(today);
+    d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7 || 7));
+    return isoDay(d);
+  }
+  return '';
 }
 function extractFloor(t){
   const map = {'اول':1,'دوم':2,'سوم':3,'چهارم':4,'پنجم':5,'ششم':6,'هفتم':7,'هشتم':8,'نهم':9,'دهم':10};
@@ -2061,7 +2083,8 @@ function extractAll(raw){
     price: extractPrice(t, deal),
     deposit: extractDeposit(t),
     rent: extractRent(t),
-    emkanat: detectEmkanat(raw)
+    emkanat: detectEmkanat(raw),
+    followUp: extractFollowUp(raw)
   };
 }
 
@@ -2206,6 +2229,7 @@ function applyExtraction(raw){
   if(!x.category && (x.rooms || x.floor || x.buildYear)) x.category = 'apartment';
   if(x.category) setRecCat(x.category);
   if(x.deal) setRecDeal(x.deal);
+  if(x.followUp) $('fFollowUp').value = x.followUp;
   // for land & garden the main figure is the land area, not the built area
   if((x.category === 'land' || x.category === 'garden') && !x.landArea && x.metraj){
     x.landArea = x.metraj;
