@@ -156,7 +156,8 @@
   /* ============ market cards ============ */
   .mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
   @media(max-width:380px){.mgrid{grid-template-columns:1fr}}
-  .mcard{padding:14px;display:flex;flex-direction:column;gap:10px}
+  .mcard{padding:14px;display:flex;flex-direction:column;gap:10px;cursor:pointer}
+  .mcard:hover{transform:translateY(-2px);box-shadow:var(--shL);transition:transform .18s,box-shadow .18s}
   .mcard-top{display:flex;align-items:center;gap:9px}
   .mrank{font-size:11px;font-weight:800;color:var(--ink3);flex:0 0 auto}
   .mimg{width:28px;height:28px;border-radius:50%;flex:0 0 28px;background:var(--surface3)}
@@ -207,6 +208,23 @@
   .spin{animation:spin 1s linear infinite}
   @keyframes spin{to{transform:rotate(360deg)}}
 
+  /* ============ detail view ============ */
+  .detail-top{margin-bottom:10px}
+  .detail-hero .mstats{margin-top:12px}
+  .chart-box{
+    margin-top:12px;border-radius:12px;background:var(--surface2);
+    overflow:hidden;border:1px solid var(--line2);
+  }
+  #priceChart{display:block;width:100%;height:240px}
+  .mstats.plain{border:0;padding:0}
+  .indrow{
+    display:flex;justify-content:space-between;align-items:baseline;gap:12px;
+    padding:8px 0;border-bottom:1px solid var(--line2);
+    font-size:12.5px;font-weight:600;color:var(--ink2);
+  }
+  .indrow:last-child{border-bottom:none;padding-bottom:0}
+  .indrow b{font-weight:800;color:var(--ink);text-align:left;flex:0 0 auto}
+
   /* ============ toast ============ */
   .toast{
     position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));inset-inline:16px;
@@ -237,6 +255,7 @@
     </div>
   </header>
 
+  <div id="listView">
   <section class="view-head">
     <h2>اسکن روزانهٔ بازار ارز دیجیتال</h2>
     <p>۱۰۰ ارز برتر بر اساس ارزش بازار بررسی می‌شود و برای هر ارز RSI(14)، MACD(12,26,9)، میانگین‌های متحرک EMA20/50/200، حجم نسبت به میانگین ۳۰ روزه و فاصله از سقف و کف ۳۰ روزه در یک امتیاز ۰ تا ۱۰۰ جمع می‌شود. تحلیل روی کندل‌های روزانهٔ بسته‌شدهٔ Binance انجام می‌شود و توصیهٔ سرمایه‌گذاری نیست.</p>
@@ -273,6 +292,53 @@
   <div class="card empty" id="emptyBox" hidden>
     <div id="emptyText"></div>
   </div>
+  </div>
+
+  <section id="detailView" hidden>
+    <div class="detail-top">
+      <button class="btn ghost sm" id="detailBack" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        بازگشت به لیست
+      </button>
+    </div>
+
+    <div class="card pad detail-hero" id="detailHero"></div>
+
+    <div class="banner bad" id="detailErr" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg>
+      <span id="detailErrText"></span>
+    </div>
+
+    <div class="card pad" style="margin-bottom:12px">
+      <div class="row between wrap gap">
+        <h3 class="sec" style="margin:0">نمودار قیمت</h3>
+        <div class="chips" id="rangeChips">
+          <button type="button" class="chip mini" data-days="7">۷ روز</button>
+          <button type="button" class="chip mini on" data-days="30">۳۰ روز</button>
+          <button type="button" class="chip mini" data-days="90">۹۰ روز</button>
+        </div>
+      </div>
+      <div class="chart-box">
+        <canvas id="priceChart" aria-label="نمودار کندل قیمت"></canvas>
+      </div>
+      <div class="hint" id="chartNote" style="margin-top:8px"></div>
+    </div>
+
+    <div class="card pad" style="margin-bottom:12px">
+      <h3 class="sec">مقادیر فعلی اندیکاتورها</h3>
+      <div id="indList"></div>
+    </div>
+
+    <div class="card pad" style="margin-bottom:12px">
+      <h3 class="sec">بازدهی</h3>
+      <div class="mstats plain" id="retGrid"></div>
+    </div>
+
+    <div class="card pad">
+      <h3 class="sec">دلایل کامل سیگنال</h3>
+      <ul class="mreasons" id="allReasons"></ul>
+    </div>
+  </section>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span></div>
@@ -285,6 +351,7 @@
    0) helpers
    ============================================================ */
 const $ = id => document.getElementById(id);
+const qsa = (sel, root) => Array.from((root || document).querySelectorAll(sel));
 
 const FA = ['۰','۱','۲','۳','۴','۵','۶','۷','۸','۹'];
 function toFa(v){ return String(v == null ? '' : v).replace(/[0-9]/g, d => FA[d]); }
@@ -394,7 +461,9 @@ const state = {
   busy: false,
   error: '',
   progress: { text:'', pct:0 },
-  ui: { signal:'all', sort:'score-desc' }
+  ui: { signal:'all', sort:'score-desc' },
+  detail: null,
+  listScroll: 0
 };
 
 /* ============================================================
@@ -406,6 +475,7 @@ function applyTheme(t){
   const meta = document.querySelector('meta[name="theme-color"]');
   if(meta) meta.setAttribute('content', t === 'dark' ? '#0E1619' : '#0E6E76');
   try{ localStorage.setItem(THEME_KEY, t); }catch(e){ /* ignore */ }
+  drawChart();
 }
 
 let toastTimer = null;
@@ -777,6 +847,7 @@ async function runScan(){
     state.busy = false;
     state.progress = { text:'', pct:0 };
     renderAll();
+    if(location.hash) route();
   }
 }
 
@@ -833,7 +904,7 @@ function cardHtml(c){
   const scoreW = Math.max(0, Math.min(100, c.score));
 
   return '' +
-  '<article class="card mcard">' +
+  '<article class="card mcard" role="button" tabindex="0" data-id="' + esc(c.id) + '">' +
     '<div class="mcard-top">' +
       '<span class="mrank num">' + (c.rank ? '#' + toFa(c.rank) : '—') + '</span>' +
       (c.image ? '<img class="mimg" src="' + esc(c.image) + '" alt="" loading="lazy">' : '') +
@@ -903,6 +974,329 @@ function renderAll(){
   renderStatus();
   renderChips();
   renderList();
+  if(state.detail && !$('detailView').hidden) renderDetail();
+}
+
+/* ============================================================
+   6.5) coin detail (نمودار کندل + اندیکاتورها + دلایل کامل)
+   ============================================================ */
+function jShort(ms){
+  const d = new Date(ms);
+  if(isNaN(d)) return '';
+  const [, jm, jd] = g2j(d.getFullYear(), d.getMonth() + 1, d.getDate());
+  return toFa(jd) + ' ' + J_MONTHS[jm - 1];
+}
+
+function fmtNum(v){
+  v = Number(v);
+  if(!isFinite(v)) return '—';
+  if(v === 0) return '۰';
+  const a = Math.abs(v);
+  let s;
+  if(a >= 1000) s = v.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  else if(a >= 1) s = v.toFixed(2);
+  else {
+    const digits = a >= 0.001 ? 5 : a >= 0.00001 ? 7 : 9;
+    s = v.toFixed(digits);
+  }
+  return toFa(s.replace('.', '٫'));
+}
+
+function fmtAxis(v){
+  const a = Math.abs(v);
+  if(a >= 1000) return toFa(Math.round(v).toLocaleString('en-US'));
+  if(a >= 1) return toFa(v.toFixed(2).replace('.', '٫'));
+  if(a >= 0.01) return toFa(v.toFixed(4).replace('.', '٫'));
+  return toFa(v.toPrecision(2).replace('.', '٫'));
+}
+
+function computeDetailMetrics(closed){
+  const n = closed.length;
+  if(n < 35) return null;
+  const closes = closed.map(c => c.close);
+  const price = closes[n-1];
+  const rsiArr = rsiSeries(closes, 14);
+  const m = macdSeries(closes);
+  const e20 = emaSeries(closes, 20);
+  const e50 = emaSeries(closes, 50);
+  const e200 = emaSeries(closes, 200);
+  const vols = closed.map(c => c.quoteVolume || 0);
+  const base = vols.slice(Math.max(0, n - 31), n - 1);
+  const avgVol = base.length ? base.reduce((s, v) => s + v, 0) / base.length : 0;
+  const s30 = closed.slice(-30);
+  const high30 = Math.max.apply(null, s30.map(c => c.high));
+  const low30 = Math.min.apply(null, s30.map(c => c.low));
+  const ret = days => (n > days && closes[n - 1 - days] > 0)
+    ? (price / closes[n - 1 - days] - 1) * 100 : null;
+  return {
+    rsi: rsiArr[n-1],
+    macd: m.macd[n-1], macdSignal: m.signal[n-1], macdHist: m.hist[n-1],
+    ema20: e20[n-1], ema50: e50[n-1], ema200: e200[n-1],
+    volume: vols[n-1], avgVol: avgVol,
+    volRatio: avgVol > 0 ? vols[n-1] / avgVol : null,
+    high30: high30, low30: low30,
+    ret7: ret(7), ret30: ret(30)
+  };
+}
+
+function openDetail(id){
+  if(!state.scan || !state.scan.coins.some(c => c.id === id)) return;
+  const target = '#coin=' + encodeURIComponent(id);
+  if(location.hash !== target){
+    location.hash = target; // hashchange → route()
+    return;
+  }
+  route();
+}
+
+function route(){
+  const m = /^#coin=(.+)$/.exec(location.hash || '');
+  let coin = null;
+  if(m && state.scan){
+    const id = decodeURIComponent(m[1]);
+    coin = state.scan.coins.find(c => c.id === id) || null;
+  }
+  if(coin) showDetail(coin);
+  else showList();
+}
+
+function showDetail(coin){
+  if($('detailView').hidden) state.listScroll = window.pageYOffset || 0;
+  $('listView').hidden = true;
+  $('detailView').hidden = false;
+  const d = state.detail;
+  if(!d || d.id !== coin.id){
+    state.detail = {
+      id: coin.id, coin: coin, days: 30,
+      candles: null, metrics: null, error: '', loading: true
+    };
+    loadDetail(coin);
+  } else {
+    state.detail.coin = coin;
+  }
+  renderDetail();
+  window.scrollTo(0, 0);
+}
+
+function showList(){
+  const wasDetail = !$('detailView').hidden;
+  $('detailView').hidden = true;
+  $('listView').hidden = false;
+  if(wasDetail) window.scrollTo(0, state.listScroll || 0);
+}
+
+function goBackToList(){
+  if(location.hash){
+    try{ history.replaceState(null, '', location.pathname + location.search); }
+    catch(e){ location.hash = ''; }
+  }
+  route();
+}
+
+async function loadDetail(coin){
+  const myId = coin.id;
+  let candles = null;
+  let error = '';
+  try{
+    candles = await fetchKlines(coin.symbol + 'USDT');
+  }catch(e){
+    error = 'خطا در دریافت کندل روزانه از Binance (اتصال یا دسترسی به API را بررسی کنید).';
+  }
+  if(!state.detail || state.detail.id !== myId) return;
+  const now = Date.now();
+  const closed = candles ? candles.filter(c => c.closeTime < now && c.close > 0) : [];
+  state.detail.loading = false;
+  state.detail.candles = closed;
+  state.detail.metrics = closed.length >= 35 ? computeDetailMetrics(closed) : null;
+  state.detail.error = error || (closed.length
+    ? ''
+    : 'کندل روزانهٔ این ارز در Binance پیدا نشد؛ نمودار و اندیکاتورها در دسترس نیست.');
+  renderDetail();
+}
+
+function indRow(label, value){
+  return '<div class="indrow"><span>' + label + '</span><b class="num">' + value + '</b></div>';
+}
+
+function renderIndicators(d){
+  const box = $('indList');
+  if(d.loading){
+    box.innerHTML = '<div class="hint">در حال دریافت کندل‌های روزانه از Binance…</div>';
+    return;
+  }
+  const m = d.metrics;
+  if(!m){
+    box.innerHTML = '<div class="hint">اندیکاتورها محاسبه نشد؛ کندل روزانهٔ کافی در Binance برای این ارز پیدا نشد.</div>';
+    return;
+  }
+  box.innerHTML = [
+    indRow('RSI(14)', m.rsi == null ? '—' : fa1(m.rsi)),
+    indRow('MACD(12,26,9)', fmtNum(m.macd)),
+    indRow('خط سیگنال MACD', fmtNum(m.macdSignal)),
+    indRow('هیستوگرام MACD', fmtNum(m.macdHist)),
+    indRow('EMA۲۰', fmtNum(m.ema20)),
+    indRow('EMA۵۰', fmtNum(m.ema50)),
+    indRow('EMA۲۰۰', fmtNum(m.ema200)),
+    indRow('حجم آخرین کندل روزانه', shortUsd(m.volume)),
+    indRow('میانگین حجم ۳۰ روزه', shortUsd(m.avgVol)),
+    indRow('حجم نسبت به میانگین ۳۰ روزه', m.volRatio == null ? '—' : fa1(m.volRatio) + ' برابر'),
+    indRow('سقف ۳۰ روزه', fmtNum(m.high30)),
+    indRow('کف ۳۰ روزه', fmtNum(m.low30))
+  ].join('');
+}
+
+function renderDetail(){
+  const d = state.detail;
+  if(!d) return;
+  const c = d.coin;
+  const sig = SIGNALS[c.signal] || SIGNALS.wait;
+  const chg = c.change24;
+  const chgCls = chg == null ? '' : (chg >= 0 ? 'up' : 'down');
+  const chgTxt = chg == null ? '—' : (chg >= 0 ? '+' : '−') + fa1(Math.abs(chg)) + '٪';
+  const scoreW = Math.max(0, Math.min(100, c.score));
+
+  $('detailHero').innerHTML = '' +
+    '<div class="mcard-top">' +
+      (c.rank ? '<span class="mrank num">#' + toFa(c.rank) + '</span>' : '') +
+      (c.image ? '<img class="mimg" src="' + esc(c.image) + '" alt="">' : '') +
+      '<div class="grow mcoin">' +
+        '<b>' + esc(c.name) + '</b>' +
+        '<span class="msym" dir="ltr">' + esc(c.symbol) + '</span>' +
+      '</div>' +
+      '<span class="sig ' + sig.cls + '">' + esc(sig.label) + '</span>' +
+    '</div>' +
+    '<div class="mscore-row" style="margin-top:10px">' +
+      '<span class="mscore-lbl">امتیاز</span>' +
+      '<div class="mbar"><i class="' + sig.cls + '" style="width:' + scoreW + '%"></i></div>' +
+      '<b class="mscore-num num">' + toFa(c.score) + '</b>' +
+    '</div>' +
+    '<div class="mstats">' +
+      '<div><span>قیمت</span><b class="num" dir="ltr">' + fmtPrice(c.price) + '</b></div>' +
+      '<div><span>تغییر ۲۴ ساعت</span><b class="num ' + chgCls + '">' + chgTxt + '</b></div>' +
+      '<div><span>حجم ۲۴ ساعت</span><b>' + shortUsd(c.volume) + '</b></div>' +
+    '</div>';
+
+  $('detailErr').hidden = !d.error;
+  if(d.error) $('detailErrText').textContent = d.error;
+
+  const m = d.metrics;
+  const rets = [
+    { lbl: '۲۴ ساعت', val: chg },
+    { lbl: '۷ روز', val: m ? m.ret7 : null },
+    { lbl: '۳۰ روز', val: m ? m.ret30 : null }
+  ];
+  $('retGrid').innerHTML = rets.map(r => {
+    const v = r.val;
+    const cls = v == null ? '' : (v >= 0 ? 'up' : 'down');
+    const txt = v == null ? '—' : (v >= 0 ? '+' : '−') + fa1(Math.abs(v)) + '٪';
+    return '<div><span>' + r.lbl + '</span><b class="num ' + cls + '">' + txt + '</b></div>';
+  }).join('');
+
+  renderIndicators(d);
+
+  const reasons = c.reasons || [];
+  $('allReasons').innerHTML = reasons.length
+    ? reasons.map(r => '<li><span class="rdot ' + esc(r.dir) + '"></span><span>' + esc(r.text) + '</span></li>').join('')
+    : '<li><span class="rdot flat"></span><span>دلیلی برای این سیگنال ثبت نشده است.</span></li>';
+
+  drawChart();
+}
+
+function drawChart(){
+  const d = state.detail;
+  if(!d) return;
+  if($('detailView').hidden) return;
+
+  const cv = $('priceChart');
+  const note = $('chartNote');
+  const w = cv.clientWidth || 320;
+  const h = 240;
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(w * dpr);
+  cv.height = Math.round(h * dpr);
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const all = d.candles || [];
+  const slice = all.slice(-d.days);
+
+  if(d.loading){
+    note.textContent = 'در حال دریافت کندل‌های روزانه از Binance…';
+    return;
+  }
+  if(slice.length < 2){
+    note.textContent = all.length
+      ? 'برای این بازه کندل کافی موجود نیست؛ بازهٔ بزرگ‌تر را انتخاب کنید.'
+      : 'کندل روزانه‌ای برای رسم نمودار در دسترس نیست.';
+    return;
+  }
+  note.textContent = 'کندل‌های روزانهٔ بسته‌شده از Binance · ' + toFa(slice.length) + ' روز' +
+    (all.length < d.days ? ' (همهٔ کندل‌های موجود)' : '');
+
+  const styles = getComputedStyle(document.documentElement);
+  const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+  const colUp = dark ? '#5DB173' : '#3B7D52';
+  const colDown = dark ? '#E2796D' : '#B0453A';
+  const colGrid = styles.getPropertyValue('--line').trim() || '#e3d9bf';
+  const colTxt = styles.getPropertyValue('--ink3').trim() || '#889690';
+
+  const padL = 66, padR = 8, padT = 12, padB = 22;
+  const plotW = Math.max(10, w - padL - padR);
+  const plotH = Math.max(10, h - padT - padB);
+
+  let lo = Infinity, hi = -Infinity;
+  slice.forEach(c => {
+    if(c.low < lo) lo = c.low;
+    if(c.high > hi) hi = c.high;
+  });
+  if(!isFinite(lo) || !isFinite(hi)){ lo = 0; hi = 1; }
+  if(hi === lo){ hi = hi + (Math.abs(hi) * 0.01 || 1); lo = lo - (Math.abs(lo) * 0.01 || 1); }
+  const span = hi - lo;
+  hi += span * 0.06;
+  lo -= span * 0.06;
+  const y = p => padT + (hi - p) / (hi - lo) * plotH;
+
+  ctx.font = '10px Vazirmatn, system-ui, sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.strokeStyle = colGrid;
+  ctx.fillStyle = colTxt;
+  ctx.lineWidth = 1;
+  for(let g = 0; g <= 2; g++){
+    const val = hi - (hi - lo) * (g / 2);
+    const yy = Math.round(y(val)) + 0.5;
+    ctx.beginPath();
+    ctx.moveTo(padL, yy);
+    ctx.lineTo(w - padR, yy);
+    ctx.stroke();
+    ctx.fillText(fmtAxis(val), 2, yy);
+  }
+
+  const slot = plotW / slice.length;
+  const bw = Math.max(1, Math.min(9, slot * 0.62));
+  for(let i = 0; i < slice.length; i++){
+    const c = slice[i];
+    const cx = padL + (i + 0.5) * slot;
+    const up = c.close >= c.open;
+    ctx.strokeStyle = up ? colUp : colDown;
+    ctx.fillStyle = up ? colUp : colDown;
+    ctx.beginPath();
+    ctx.moveTo(Math.round(cx) + 0.5, y(c.high));
+    ctx.lineTo(Math.round(cx) + 0.5, y(c.low));
+    ctx.stroke();
+    const yO = y(c.open), yC = y(c.close);
+    const top = Math.min(yO, yC);
+    const bh = Math.max(1, Math.abs(yC - yO));
+    ctx.fillRect(cx - bw / 2, top, bw, bh);
+  }
+
+  ctx.fillStyle = colTxt;
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+  ctx.fillText(jShort(slice[0].closeTime), padL, h - 6);
+  ctx.textAlign = 'right';
+  ctx.fillText(jShort(slice[slice.length - 1].closeTime), w - padR, h - 6);
 }
 
 /* ============================================================
@@ -932,7 +1326,32 @@ function init(){
     renderList();
   });
 
+  // کارت‌ها → صفحهٔ جزئیات سکه
+  $('grid').addEventListener('click', e => {
+    const el = e.target.closest ? e.target.closest('.mcard[data-id]') : null;
+    if(el) openDetail(el.getAttribute('data-id'));
+  });
+  $('grid').addEventListener('keydown', e => {
+    if(e.key !== 'Enter' && e.key !== ' ') return;
+    const el = e.target.closest ? e.target.closest('.mcard[data-id]') : null;
+    if(el){ e.preventDefault(); openDetail(el.getAttribute('data-id')); }
+  });
+  $('detailBack').addEventListener('click', goBackToList);
+  $('rangeChips').addEventListener('click', e => {
+    const b = e.target.closest ? e.target.closest('button[data-days]') : null;
+    if(!b || !state.detail) return;
+    state.detail.days = Number(b.getAttribute('data-days')) || 30;
+    qsa('button[data-days]', $('rangeChips')).forEach(x => x.classList.toggle('on', x === b));
+    drawChart();
+  });
+  window.addEventListener('hashchange', route);
+  window.addEventListener('resize', drawChart);
+  document.addEventListener('keydown', e => {
+    if(e.key === 'Escape' && !$('detailView').hidden) goBackToList();
+  });
+
   renderAll();
+  route();
 
   // اگر نتیجهٔ امروز ذخیره شده، همان نمایش داده می‌شود؛ وگرنه اسکن تازه شروع می‌شود
   if(!state.scan || state.scan.day !== isoDay()) runScan();
