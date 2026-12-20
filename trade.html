@@ -301,6 +301,9 @@
         </div>
       </div>
       <div class="top-actions">
+        <a class="icon-btn" href="market.html" style="text-decoration:none" aria-label="اسکنر بازار" title="اسکنر بازار">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="7"/><path d="M20.5 20.5l-4.7-4.7"/><path d="M8.2 12.2l1.6-2.1 1.7 1.5 1.9-2.8"/></svg>
+        </a>
         <button class="icon-btn" id="themeBtn" type="button" aria-label="تغییر تم روشن/تاریک"></button>
       </div>
     </header>
@@ -395,12 +398,10 @@
       <div class="card pad" style="margin-bottom:14px">
         <h3 class="sec">اتصال بروکر</h3>
         <div class="field">
-          <label>بروکر</label>
-          <select id="sBroker">
-            <option value="okx">OKX (کریپتو، اسپات)</option>
-            <option value="oanda">OANDA (فارکس / CFD)</option>
-          </select>
+          <label>بروکر فعال</label>
+          <select id="sBroker"></select>
         </div>
+        <div class="hint" id="brokerHint" style="margin-bottom:10px"></div>
 
         <div id="okxFields">
           <div class="field"><label>API Key</label><input id="sOkxKey" dir="ltr" autocomplete="off" spellcheck="false"></div>
@@ -424,6 +425,15 @@
           <span class="hint" id="testMsg"></span>
         </div>
         <div class="hint" style="margin-top:8px">کلیدها فقط در همین مرورگر (localStorage) می‌مانند و فقط به خودِ بروکر فرستاده می‌شوند؛ دسترسی برداشت (Withdraw) را روی کلید روشن نکنید.</div>
+      </div>
+
+      <div class="card pad" style="margin-bottom:14px">
+        <div class="row between wrap gap">
+          <h3 class="sec" style="margin:0">بروکرهای دستی من</h3>
+          <button class="btn ghost sm" id="addBrokerBtn" type="button">افزودن بروکر دستی</button>
+        </div>
+        <div id="customBrokerList" class="declist" style="margin-top:12px"></div>
+        <div class="hint" style="margin-top:8px">اگر بروکرتان OKX یا OANDA نیست، اینجا آدرس API و نام فیلدهای پاسخ آن را خودتان وارد کنید. داخل فرم، دکمهٔ «قالب بایننس عمومی» نمونه‌ای آماده برای دادهٔ بازار بایننس می‌گذارد.</div>
       </div>
 
       <div class="card pad" style="margin-bottom:14px">
@@ -642,6 +652,7 @@ function spreadOf(bid, ask){
 function normSymbol(broker, raw){
   let s = String(raw || '').toUpperCase().replace(/\s+/g, '');
   if(!s) return '';
+  if(String(broker || '').indexOf('cb:') === 0) return s;
   if(broker === 'okx'){
     if(s.indexOf('-') > 0) return s;
     if(s.endsWith('USDT')) return s.slice(0, -4) + '-USDT';
@@ -869,7 +880,8 @@ function defaults(){
         okx: 'BTC-USDT, ETH-USDT, SOL-USDT, XRP-USDT, DOGE-USDT, BNB-USDT',
         oanda: 'EUR_USD, GBP_USD, USD_JPY, AUD_USD, USD_CHF, USD_CAD'
       },
-      emergencyStop: false
+      emergencyStop: false,
+      customBrokers: []
     },
     reports: {}
   };
@@ -1283,6 +1295,239 @@ const oandaProvider = {
 const providers = { okx: okxProvider, oanda: oandaProvider };
 
 /* ============================================================
+   4.5) بروکرهای دستی (REST دلخواه)
+   ============================================================ */
+function getPath(obj, path){
+  if(path == null || path === '') return obj;
+  const parts = String(path).replace(/\[(\d+)\]/g, '.$1').split('.').filter(x => x !== '');
+  let cur = obj;
+  for(const p of parts){
+    if(cur == null) return null;
+    cur = cur[p];
+  }
+  return cur == null ? null : cur;
+}
+function fillTemplate(str, vars){
+  return String(str == null ? '' : str).replace(/\{(\w+)\}/g, (m, k) => (vars[k] != null ? String(vars[k]) : m));
+}
+
+const CUSTOM_DEFAULTS = {
+  name: '', baseUrl: '', authMode: 'none', authName: '', authValue: '', feePct: 0.1,
+  dailyTf: '1d', h4Tf: '4h', priceDecimals: 4, qtyDecimals: 6,
+  candlesPath: '', candlesArray: '',
+  fOpen: 'open', fHigh: 'high', fLow: 'low', fClose: 'close', fVolume: 'volume', fTime: 'time',
+  quotePath: '', fBid: 'bid', fAsk: 'ask',
+  balancePath: '', fBalance: 'balance', fCurrency: 'currency',
+  orderPath: '', orderBody: '{"symbol":"{symbol}","side":"{side}","type":"limit","price":"{price}","quantity":"{qty}"}',
+  orderIdPath: 'id', orderStatusPath: '', fStatus: 'status', filledWords: 'filled,done,closed',
+  cancelPath: '', cancelMethod: 'DELETE'
+};
+const CUSTOM_BINANCE_TEMPLATE = {
+  name: 'بایننس (عمومی)',
+  baseUrl: 'https://api.binance.com',
+  authMode: 'none', authName: '', authValue: '', feePct: 0.1,
+  dailyTf: '1d', h4Tf: '4h', priceDecimals: 2, qtyDecimals: 6,
+  candlesPath: '/api/v3/klines?symbol={symbol}&interval={tf}&limit={limit}',
+  candlesArray: '',
+  fOpen: '1', fHigh: '2', fLow: '3', fClose: '4', fVolume: '7', fTime: '0',
+  quotePath: '/api/v3/ticker/bookTicker?symbol={symbol}', fBid: 'bidPrice', fAsk: 'askPrice',
+  balancePath: '', fBalance: 'balance', fCurrency: 'currency',
+  orderPath: '', orderBody: '{"symbol":"{symbol}","side":"{side}","type":"LIMIT","timeInForce":"GTC","quantity":"{qty}","price":"{price}"}',
+  orderIdPath: 'orderId', orderStatusPath: '', fStatus: 'status', filledWords: 'FILLED,DONE,CLOSED',
+  cancelPath: '', cancelMethod: 'DELETE'
+};
+
+async function customRequest(cfg, method, path, body){
+  let base = String(cfg.baseUrl || '').trim().replace(/\/+$/, '');
+  if(!base) throw new Error('آدرس پایهٔ بروکر دستی در تنظیمات وارد نشده');
+  let url = String(path || '');
+  if(/^https?:\/\//i.test(url)) base = '';
+  if(url && base) url = base + (url.charAt(0) === '/' ? '' : '/') + url;
+  if(!url) url = base;
+  url = fillTemplate(url, { key: cfg.authValue || '', token: cfg.authValue || '' });
+  const headers = { 'Accept': 'application/json' };
+  if(cfg.authMode === 'query' && cfg.authName){
+    url += (url.indexOf('?') >= 0 ? '&' : '?') + encodeURIComponent(cfg.authName) + '=' + encodeURIComponent(cfg.authValue || '');
+  } else if(cfg.authMode === 'bearer'){
+    headers['Authorization'] = 'Bearer ' + (cfg.authValue || '');
+  } else if(cfg.authMode === 'header' && cfg.authName){
+    headers[cfg.authName] = cfg.authValue || '';
+  }
+  let bodyStr = '';
+  if(body){
+    bodyStr = JSON.stringify(body);
+    headers['Content-Type'] = 'application/json';
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 15000);
+  let res, data;
+  try{
+    res = await fetch(url, {
+      method: String(method || 'GET').toUpperCase(), headers: headers,
+      body: bodyStr || undefined, signal: ctrl.signal
+    });
+    data = await res.json().catch(() => null);
+  } finally {
+    clearTimeout(timer);
+  }
+  if(!res.ok){
+    const msg = data && (data.message || data.error || data.msg)
+      ? (data.message || data.error || data.msg) : ('HTTP ' + res.status);
+    const e = new Error((cfg.name || 'بروکر دستی') + ': ' + msg);
+    e.status = res.status;
+    throw e;
+  }
+  return data;
+}
+
+const customProvidersCache = {};
+function customProvider(cfg){
+  return {
+    id: 'cb:' + cfg.id,
+    custom: true,
+    cfg: cfg,
+    label: cfg.name || 'بروکر دستی',
+    feePct(){ return Number(cfg.feePct) || 0; },
+    hasKeys(){
+      if(!cfg.baseUrl) return false;
+      if(!cfg.authMode || cfg.authMode === 'none') return true;
+      return !!cfg.authValue;
+    },
+    unitNotional(symbol, price){ return price; },
+    async getBalance(){
+      if(!cfg.balancePath){
+        const paper = Number(state.settings.paperBalance) || 1000;
+        return { balance: paper, currency: 'USD', balances: {}, paper: true };
+      }
+      const data = await customRequest(cfg, 'GET', cfg.balancePath, null);
+      const bal = Number(getPath(data, cfg.fBalance || 'balance'));
+      const ccy = String(getPath(data, cfg.fCurrency || 'currency') || 'USD');
+      if(!isFinite(bal)) throw new Error('موجودی در پاسخ بروکر دستی پیدا نشد (فیلد موجودی را بررسی کنید)');
+      return { balance: bal, currency: ccy, balances: {} };
+    },
+    async getCandles(symbol, tf){
+      if(!cfg.candlesPath) throw new Error('آدرس کندل برای بروکر دستی در تنظیمات وارد نشده');
+      const tfVal = tf === '1d' ? (cfg.dailyTf || '1d') : (cfg.h4Tf || '4h');
+      const path = fillTemplate(cfg.candlesPath, {
+        symbol: encodeURIComponent(symbol), tf: encodeURIComponent(tfVal), limit: 150
+      });
+      const data = await customRequest(cfg, 'GET', path, null);
+      const arr = getPath(data, cfg.candlesArray);
+      if(!Array.isArray(arr)) throw new Error('پاسخ کندل بروکر دستی آرایه نبود (مسیر آرایهٔ کندل را در تنظیمات بررسی کنید)');
+      const periodMs = tf === '1d' ? 86400000 : 4 * 3600000;
+      const now = Date.now();
+      const out = [];
+      arr.forEach(item => {
+        const c = {
+          open: Number(getPath(item, cfg.fOpen || 'open')),
+          high: Number(getPath(item, cfg.fHigh || 'high')),
+          low: Number(getPath(item, cfg.fLow || 'low')),
+          close: Number(getPath(item, cfg.fClose || 'close')),
+          volume: Number(getPath(item, cfg.fVolume || 'volume') || 0),
+          closeTime: Number(getPath(item, cfg.fTime || 'time') || 0)
+        };
+        if(!isFinite(c.open) || !isFinite(c.high) || !isFinite(c.low) || !isFinite(c.close) || c.close <= 0) return;
+        if(!isFinite(c.volume)) c.volume = 0;
+        if(c.closeTime > 0 && c.closeTime + periodMs > now) return; // کندل نیمه‌کاره
+        out.push(c);
+      });
+      return out;
+    },
+    async getQuote(symbol){
+      if(!cfg.quotePath) throw new Error('آدرس قیمت لحظه‌ای برای بروکر دستی در تنظیمات وارد نشده');
+      const path = fillTemplate(cfg.quotePath, { symbol: encodeURIComponent(symbol) });
+      const data = await customRequest(cfg, 'GET', path, null);
+      const bid = Number(getPath(data, cfg.fBid || 'bid'));
+      const ask = Number(getPath(data, cfg.fAsk || 'ask'));
+      if(!(bid > 0) || !(ask > 0)) throw new Error('قیمت خرید/فروش برای ' + symbol + ' در پاسخ بروکر دستی پیدا نشد (فیلد bid/ask را بررسی کنید)');
+      return { bid: bid, ask: ask };
+    },
+    async getInstrument(symbol){
+      const pDec = Math.max(0, Math.min(10, Math.round(Number(cfg.priceDecimals)) || 4));
+      const qDec = Math.max(0, Math.min(10, Math.round(Number(cfg.qtyDecimals)) || 6));
+      return { step: Math.pow(10, -qDec), minQty: 0, tick: Math.pow(10, -pDec), minNotional: 0 };
+    },
+    async placeLimitOrder(o){
+      if(!cfg.orderPath) throw new Error('آدرس ثبت سفارش برای بروکر دستی در تنظیمات وارد نشده');
+      const pDec = decimalsOf(o.meta.tick);
+      const qDec = decimalsOf(o.meta.step);
+      const vars = {
+        symbol: encodeURIComponent(o.symbol), symbolRaw: o.symbol, side: o.side,
+        qty: toFixedTrim(o.qty, qDec), price: toFixedTrim(o.price, pDec),
+        sl: toFixedTrim(o.sl, pDec), tp: toFixedTrim(o.tp, pDec)
+      };
+      const path = fillTemplate(cfg.orderPath, vars);
+      let body = null;
+      if(cfg.orderBody){
+        const txt = fillTemplate(cfg.orderBody, vars);
+        try{ body = JSON.parse(txt); }
+        catch(e){ throw new Error('قالب بدنهٔ سفارش بروکر دستی JSON معتبر نیست'); }
+      }
+      const data = await customRequest(cfg, 'POST', path, body);
+      const id = getPath(data, cfg.orderIdPath || 'id');
+      if(id == null || id === '') throw new Error('شناسهٔ سفارش در پاسخ بروکر دستی پیدا نشد (فیلد شناسه را بررسی کنید)');
+      return { orderId: String(id) };
+    },
+    async getOrder(symbol, orderId){
+      if(!cfg.orderStatusPath) return { status: 'open', filledQty: 0, avgPrice: 0 };
+      const path = fillTemplate(cfg.orderStatusPath, {
+        id: encodeURIComponent(orderId), symbol: encodeURIComponent(symbol)
+      });
+      const data = await customRequest(cfg, 'GET', path, null);
+      const raw = String(getPath(data, cfg.fStatus || 'status') || '').toLowerCase();
+      const filled = String(cfg.filledWords || 'filled,done,closed').toLowerCase()
+        .split(',').map(s => s.trim()).filter(Boolean);
+      if(filled.indexOf(raw) >= 0) return { status: 'filled', filledQty: 0, avgPrice: 0 };
+      if(raw.indexOf('cancel') >= 0 || raw.indexOf('reject') >= 0 || raw.indexOf('expire') >= 0){
+        return { status: 'cancelled', filledQty: 0, avgPrice: 0 };
+      }
+      return { status: 'open', filledQty: 0, avgPrice: 0 };
+    },
+    async getOpenOrders(){ return []; },
+    async cancelOrder(symbol, orderId){
+      if(!cfg.cancelPath) throw new Error('آدرس لغو سفارش برای بروکر دستی در تنظیمات وارد نشده');
+      const path = fillTemplate(cfg.cancelPath, {
+        id: encodeURIComponent(orderId), symbol: encodeURIComponent(symbol)
+      });
+      await customRequest(cfg, cfg.cancelMethod || 'DELETE', path, null);
+    },
+    async marketSell(symbol, qty, meta){
+      if(!cfg.orderPath) throw new Error('آدرس ثبت سفارش برای بروکر دستی در تنظیمات وارد نشده');
+      const qDec = decimalsOf(meta && meta.step ? meta.step : 0.000001);
+      const vars = {
+        symbol: encodeURIComponent(symbol), symbolRaw: symbol, side: 'sell',
+        qty: toFixedTrim(qty, qDec), price: '', sl: '', tp: ''
+      };
+      const path = fillTemplate(cfg.orderPath, vars);
+      let body = null;
+      if(cfg.orderBody){
+        const txt = fillTemplate(cfg.orderBody, vars);
+        try{ body = JSON.parse(txt); }catch(e){ body = null; }
+      }
+      const data = await customRequest(cfg, 'POST', path, body);
+      const id = getPath(data, cfg.orderIdPath || 'id');
+      return { orderId: String(id == null ? '' : id) };
+    }
+  };
+}
+
+function getProvider(id){
+  const key = String(id || '');
+  if(providers[key]) return providers[key];
+  if(key.indexOf('cb:') === 0){
+    const cfg = (state.settings.customBrokers || []).find(c => ('cb:' + c.id) === key);
+    if(cfg){
+      const cached = customProvidersCache[key];
+      if(!cached || cached.cfg !== cfg) customProvidersCache[key] = customProvider(cfg);
+      return customProvidersCache[key];
+    }
+  }
+  return okxProvider;
+}
+function isCustomId(id){ return String(id || '').indexOf('cb:') === 0; }
+function providerLabel(id){ return getProvider(id).label || 'بروکر'; }
+
+/* ============================================================
    5) reports & trades store helpers
    ============================================================ */
 function ensureReport(day){
@@ -1573,7 +1818,7 @@ async function runDailyCheck(trigger){
     return;
   }
   const b = state.settings.broker;
-  const provider = providers[b];
+  const provider = getProvider(b);
   const s = state.settings;
   state.busy = true;
   state.error = '';
@@ -1593,7 +1838,7 @@ async function runDailyCheck(trigger){
       balance = acct.balance;
       currency = acct.currency || 'USD';
       balances = acct.balances || {};
-      state.acct = { ok: true, broker: b, balance: balance, currency: currency };
+      state.acct = { ok: true, broker: b, balance: balance, currency: currency, paper: !!acct.paper };
     } else if(b === 'okx'){
       balance = Number(s.paperBalance) || 1000;
       state.acct = { ok: true, broker: b, balance: balance, currency: 'USDT', paper: true };
@@ -1650,7 +1895,7 @@ async function runDailyCheck(trigger){
    ============================================================ */
 async function monitorTick(){
   if(state.monBusy || state.busy) return;
-  const provider = providers[state.settings.broker];
+  const provider = getProvider(state.settings.broker);
   if(!provider.hasKeys()) return;
   const pending = openTrades().filter(t => t.status === 'pending');
   if(!pending.length) return;
@@ -1678,7 +1923,7 @@ async function monitorTick(){
 }
 
 async function syncNow(silent){
-  const provider = providers[state.settings.broker];
+  const provider = getProvider(state.settings.broker);
   const msg = $('posHint');
   if(!provider.hasKeys()){
     msg.textContent = 'برای همگام‌سازی، کلید API را در تنظیمات وارد کنید.';
@@ -1765,7 +2010,7 @@ function reportDayDate(r){
 }
 function buildReportText(r){
   const d = reportDayDate(r);
-  const provider = providers[r.broker];
+  const provider = getProvider(r.broker);
   const lines = [];
   const decs = r.decisions || [];
   const trades = r.trades || [];
@@ -1903,7 +2148,7 @@ function decisionHtml(d){
 
 function renderToday(){
   const s = state.settings;
-  const provider = providers[s.broker] || okxProvider;
+  const provider = getProvider(s.broker);
 
   $('topDate').textContent = jFull(new Date());
 
@@ -2063,7 +2308,7 @@ function orderHtml(o){
 }
 
 async function renderPositions(){
-  const provider = providers[state.settings.broker] || okxProvider;
+  const provider = getProvider(state.settings.broker);
   const box = $('posList');
   const obox = $('orderList');
   $('posErr').hidden = true;
@@ -2105,7 +2350,7 @@ async function renderPositions(){
 async function cancelTrade(id){
   const t = allTrades().find(x => x.id === id);
   if(!t) return;
-  const provider = providers[state.settings.broker] || okxProvider;
+  const provider = getProvider(state.settings.broker);
   try{
     await provider.cancelOrder(t.symbol, t.orderId);
     t.status = 'cancelled';
@@ -2121,7 +2366,7 @@ async function cancelTrade(id){
 }
 
 async function cancelBrokerOrder(orderId, symbol){
-  const provider = providers[state.settings.broker] || okxProvider;
+  const provider = getProvider(state.settings.broker);
   try{
     await provider.cancelOrder(symbol, orderId);
     toast('سفارش لغو شد ✓');
@@ -2136,7 +2381,7 @@ async function triggerEmergencyStop(){
   s.emergencyStop = true;
   saveStore();
   renderToday();
-  const provider = providers[s.broker] || okxProvider;
+  const provider = getProvider(s.broker);
   const pending = openTrades().filter(t => t.status === 'pending');
   if(!provider.hasKeys() || !pending.length){
     toast('توقف اضطراری فعال شد؛ اجرای بعدی انجام نمیشود');
@@ -2164,7 +2409,7 @@ async function triggerEmergencyStop(){
 async function closeTradeFlow(id){
   const t = allTrades().find(x => x.id === id);
   if(!t) return;
-  const provider = providers[state.settings.broker] || okxProvider;
+  const provider = getProvider(state.settings.broker);
   let spreadNote = '';
   try{
     const q = await provider.getQuote(t.symbol);
@@ -2188,15 +2433,17 @@ async function closeTradeFlow(id){
   if(!ok) return;
 
   try{
-    if(provider.id === 'okx'){
+    if(provider.id === 'okx' || provider.custom){
       const meta = await provider.getInstrument(t.symbol).catch(() => ({ step: 0.00000001 }));
       const res = await provider.marketSell(t.symbol, t.fillQty || t.qty, meta);
-      t.status = 'closing';
+      const canCheckStatus = provider.id === 'okx' || (provider.cfg && provider.cfg.orderStatusPath);
+      t.status = canCheckStatus ? 'closing' : 'closed';
       t.exitOrderId = res.orderId;
+      if(!canCheckStatus) t.closedAt = Date.now();
       addNote(isoDay(), 'دستور بستن ' + t.symbol + ' با قیمت بازار ثبت شد');
       saveStore();
-      toast('دستور بستن ثبت شد؛ با همگام‌سازی نتیجه مشخص می‌شود');
-      setTimeout(() => { syncNow(true); }, 5000);
+      toast('دستور بستن ثبت شد');
+      if(canCheckStatus) setTimeout(() => { syncNow(true); }, 5000);
     } else {
       const res = await provider.closePosition(t.symbol, t.side);
       t.status = 'closed';
@@ -2240,11 +2487,53 @@ function readSettingsFromForm(){
   saveStore();
 }
 
+function renderBrokerSelect(){
+  const s = state.settings;
+  if(!Array.isArray(s.customBrokers)) s.customBrokers = [];
+  const list = s.customBrokers;
+  const opts = [
+    '<option value="okx">OKX (کریپتو، اسپات)</option>',
+    '<option value="oanda">OANDA (فارکس / CFD)</option>'
+  ].concat(list.map(c => '<option value="cb:' + esc(c.id) + '">' + esc(c.name || 'بروکر دستی') + ' (دستی)</option>'));
+  const sel = $('sBroker');
+  sel.innerHTML = opts.join('');
+  const valid = (s.broker === 'okx' || s.broker === 'oanda' ||
+    (isCustomId(s.broker) && list.some(c => ('cb:' + c.id) === s.broker))) ? s.broker : 'okx';
+  s.broker = valid;
+  sel.value = s.broker;
+}
+
+function renderCustomBrokers(){
+  const box = $('customBrokerList');
+  const list = state.settings.customBrokers || [];
+  if(!list.length){
+    box.innerHTML = '<div class="hint">هنوز بروکر دستی اضافه نکرده‌اید.</div>';
+    return;
+  }
+  box.innerHTML = list.map(c => '' +
+    '<div class="dec">' +
+      '<div class="row between gap wrap">' +
+        '<b>' + esc(c.name || 'بروکر دستی') + '</b>' +
+        '<div class="row gap">' +
+          '<button class="btn ghost sm" type="button" data-edit-broker="' + esc(c.id) + '">ویرایش</button>' +
+          '<button class="btn ghost sm" type="button" data-del-broker="' + esc(c.id) + '">حذف</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="dec-reason" dir="ltr">' + esc(c.baseUrl || '—') + '</div>' +
+    '</div>'
+  ).join('');
+}
+
 function renderSettings(){
   const s = state.settings;
-  $('sBroker').value = s.broker;
+  if(!Array.isArray(s.customBrokers)) s.customBrokers = [];
+  renderBrokerSelect();
+  renderCustomBrokers();
   $('okxFields').hidden = s.broker !== 'okx';
   $('oandaFields').hidden = s.broker !== 'oanda';
+  $('brokerHint').textContent = isCustomId(s.broker)
+    ? 'بروکر دستی فعال است؛ آدرس‌ها و نام فیلدها را با دکمهٔ «ویرایش» در بخش «بروکرهای دستی من» تغییر دهید.'
+    : '';
   $('sOkxKey').value = s.okx.key;
   $('sOkxSecret').value = s.okx.secret;
   $('sOkxPass').value = s.okx.pass;
@@ -2265,9 +2554,197 @@ function renderSettings(){
   $('sSymbols').value = s.symbols[s.broker] || '';
   $('dryBtn').textContent = 'آزمون خشک: ' + (s.dryRun ? 'روشن' : 'خاموش');
   $('autoBtn').textContent = 'اجرای خودکار: ' + (s.autoRun ? 'روشن' : 'خاموش');
-  $('symbolsHint').textContent = s.broker === 'okx'
-    ? 'نام نماد به شکل BTC-USDT (اگر BTCUSDT بنویسید خودش BTC-USDT می‌شود). برای بازار اسپات OKX.'
-    : 'نام جفت‌ارز به شکل EUR_USD (اگر EURUSD بنویسید خودش EUR_USD می‌شود).';
+  if(isCustomId(s.broker)){
+    $('symbolsHint').textContent = 'نام نماد را همان‌طور که API بروکر می‌خواهد بنویسید (مثلاً BTCUSDT یا BTC-USD).';
+  } else if(s.broker === 'okx'){
+    $('symbolsHint').textContent = 'نام نماد به شکل BTC-USDT (اگر BTCUSDT بنویسید خودش BTC-USDT می‌شود). برای بازار اسپات OKX.';
+  } else {
+    $('symbolsHint').textContent = 'نام جفت‌ارز به شکل EUR_USD (اگر EURUSD بنویسید خودش EUR_USD می‌شود).';
+  }
+}
+
+/* ---------- فرم بروکر دستی ---------- */
+function cbField(label, id, val, ph, type){
+  return '<div class="field"><label>' + esc(label) + '</label><input id="' + id + '" dir="ltr" autocomplete="off" spellcheck="false"' +
+    (type ? ' type="' + type + '"' : '') + ' value="' + esc(val == null ? '' : val) + '"' +
+    (ph ? ' placeholder="' + esc(ph) + '"' : '') + '></div>';
+}
+function cbSelect(label, id, val, opts){
+  return '<div class="field"><label>' + esc(label) + '</label><select id="' + id + '">' +
+    opts.map(o => '<option value="' + esc(o[0]) + '"' + (o[0] === val ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') +
+    '</select></div>';
+}
+
+function brokerFormHtml(cfg){
+  const c = Object.assign({}, CUSTOM_DEFAULTS, cfg || {});
+  return '' +
+  '<div class="hint" style="margin-bottom:10px">آدرس API و نام فیلدهای پاسخ بروکر خود را وارد کنید. «نام»، «آدرس پایه»، آدرس کندل و آدرس قیمت لازم است؛ بخش سفارش اختیاری است (بدون آن فقط آزمون خشک کار می‌کند).</div>' +
+  '<button class="btn ghost sm" id="cbTemplate" type="button" style="margin-bottom:12px">قالب بایننس عمومی</button>' +
+  '<div class="form-grid">' +
+    '<div class="field"><label>نام بروکر</label><input id="cb-name" value="' + esc(c.name || '') + '"></div>' +
+    cbField('آدرس پایه (Base URL)', 'cb-baseUrl', c.baseUrl, 'https://api.example.com') +
+  '</div>' +
+  cbSelect('احراز هویت', 'cb-authMode', c.authMode, [['none','بدون کلید'],['bearer','Bearer token'],['header','هدر دلخواه'],['query','پارامتر در آدرس']]) +
+  '<div class="form-grid">' +
+    cbField('نام هدر یا پارامتر', 'cb-authName', c.authName, 'X-API-KEY') +
+    cbField('مقدار کلید/توکن', 'cb-authValue', c.authValue, '') +
+    cbField('کارمزد هر طرف (٪)', 'cb-feePct', c.feePct, '0.1', 'number') +
+    cbField('اعشار قیمت', 'cb-priceDecimals', c.priceDecimals, '4', 'number') +
+    cbField('اعشار حجم', 'cb-qtyDecimals', c.qtyDecimals, '6', 'number') +
+  '</div>' +
+  '<div class="sec" style="margin-top:8px">کندل‌های روزانه و ۴ ساعته</div>' +
+  cbField('آدرس کندل ({symbol}، {tf}، {limit})', 'cb-candlesPath', c.candlesPath, '/candles?symbol={symbol}&interval={tf}&limit={limit}') +
+  '<div class="form-grid">' +
+    cbField('بازهٔ روزانه', 'cb-dailyTf', c.dailyTf, '1d') +
+    cbField('بازهٔ ۴ ساعته', 'cb-h4Tf', c.h4Tf, '4h') +
+    cbField('مسیر آرایهٔ کندل در پاسخ', 'cb-candlesArray', c.candlesArray, 'خالی = خود پاسخ') +
+  '</div>' +
+  '<div class="form-grid">' +
+    cbField('فیلد open', 'cb-fOpen', c.fOpen) +
+    cbField('فیلد high', 'cb-fHigh', c.fHigh) +
+    cbField('فیلد low', 'cb-fLow', c.fLow) +
+    cbField('فیلد close', 'cb-fClose', c.fClose) +
+    cbField('فیلد volume', 'cb-fVolume', c.fVolume) +
+    cbField('فیلد time', 'cb-fTime', c.fTime) +
+  '</div>' +
+  '<div class="sec" style="margin-top:8px">قیمت لحظه‌ای (bid/ask)</div>' +
+  cbField('آدرس قیمت ({symbol})', 'cb-quotePath', c.quotePath, '/ticker?symbol={symbol}') +
+  '<div class="form-grid">' +
+    cbField('فیلد bid', 'cb-fBid', c.fBid, 'bid') +
+    cbField('فیلد ask', 'cb-fAsk', c.fAsk, 'ask') +
+  '</div>' +
+  '<div class="sec" style="margin-top:8px">موجودی حساب (اختیاری)</div>' +
+  cbField('آدرس موجودی', 'cb-balancePath', c.balancePath, '/account') +
+  '<div class="form-grid">' +
+    cbField('فیلد موجودی', 'cb-fBalance', c.fBalance) +
+    cbField('فیلد ارز', 'cb-fCurrency', c.fCurrency) +
+  '</div>' +
+  '<details style="margin-top:8px">' +
+    '<summary style="cursor:pointer;font-size:12.5px;font-weight:800;color:var(--brand)">سفارش واقعی (اختیاری)</summary>' +
+    '<div style="margin-top:10px">' +
+      cbField('آدرس ثبت سفارش (POST)', 'cb-orderPath', c.orderPath, '/orders') +
+      '<div class="field"><label>قالب بدنهٔ سفارش (JSON)</label><textarea id="cb-orderBody" dir="ltr" rows="3">' + esc(c.orderBody || '') + '</textarea></div>' +
+      cbField('مسیر شناسهٔ سفارش در پاسخ', 'cb-orderIdPath', c.orderIdPath, 'id') +
+      cbField('آدرس بررسی سفارش ({id}، {symbol})', 'cb-orderStatusPath', c.orderStatusPath, '/orders/{id}') +
+      '<div class="form-grid">' +
+        cbField('فیلد وضعیت', 'cb-fStatus', c.fStatus, 'status') +
+        cbField('مقدارهای «پر شد»', 'cb-filledWords', c.filledWords, 'filled,done,closed') +
+        cbField('آدرس لغو سفارش ({id}، {symbol})', 'cb-cancelPath', c.cancelPath, '/orders/{id}') +
+        cbSelect('روش لغو', 'cb-cancelMethod', c.cancelMethod, [['DELETE','DELETE'],['POST','POST'],['PUT','PUT']]) +
+      '</div>' +
+    '</div>' +
+  '</details>' +
+  '<button class="btn brand wide" type="button" data-save-broker="' + esc(cfg && cfg.id ? cfg.id : '') + '" style="margin-top:14px">ذخیرهٔ بروکر</button>';
+}
+
+function fillBrokerForm(c){
+  const set = (id, v) => { const el = $(id); if(el) el.value = (v == null ? '' : String(v)); };
+  set('cb-name', c.name);
+  set('cb-baseUrl', c.baseUrl);
+  set('cb-authMode', c.authMode || 'none');
+  set('cb-authName', c.authName);
+  set('cb-authValue', c.authValue);
+  set('cb-feePct', c.feePct);
+  set('cb-priceDecimals', c.priceDecimals);
+  set('cb-qtyDecimals', c.qtyDecimals);
+  set('cb-dailyTf', c.dailyTf);
+  set('cb-h4Tf', c.h4Tf);
+  set('cb-candlesPath', c.candlesPath);
+  set('cb-candlesArray', c.candlesArray);
+  set('cb-fOpen', c.fOpen); set('cb-fHigh', c.fHigh); set('cb-fLow', c.fLow);
+  set('cb-fClose', c.fClose); set('cb-fVolume', c.fVolume); set('cb-fTime', c.fTime);
+  set('cb-quotePath', c.quotePath); set('cb-fBid', c.fBid); set('cb-fAsk', c.fAsk);
+  set('cb-balancePath', c.balancePath); set('cb-fBalance', c.fBalance); set('cb-fCurrency', c.fCurrency);
+  set('cb-orderPath', c.orderPath); set('cb-orderBody', c.orderBody); set('cb-orderIdPath', c.orderIdPath);
+  set('cb-orderStatusPath', c.orderStatusPath); set('cb-fStatus', c.fStatus); set('cb-filledWords', c.filledWords);
+  set('cb-cancelPath', c.cancelPath); set('cb-cancelMethod', c.cancelMethod || 'DELETE');
+}
+
+function readBrokerForm(){
+  const g = id => { const el = $(id); return el ? String(el.value || '').trim() : ''; };
+  return {
+    name: g('cb-name') || 'بروکر دستی',
+    baseUrl: g('cb-baseUrl'),
+    authMode: g('cb-authMode') || 'none',
+    authName: g('cb-authName'),
+    authValue: g('cb-authValue'),
+    feePct: clampNum(g('cb-feePct'), 0, 5, 0.1),
+    priceDecimals: Math.round(clampNum(g('cb-priceDecimals'), 0, 10, 4)),
+    qtyDecimals: Math.round(clampNum(g('cb-qtyDecimals'), 0, 10, 6)),
+    dailyTf: g('cb-dailyTf') || '1d',
+    h4Tf: g('cb-h4Tf') || '4h',
+    candlesPath: g('cb-candlesPath'),
+    candlesArray: g('cb-candlesArray'),
+    fOpen: g('cb-fOpen') || 'open',
+    fHigh: g('cb-fHigh') || 'high',
+    fLow: g('cb-fLow') || 'low',
+    fClose: g('cb-fClose') || 'close',
+    fVolume: g('cb-fVolume') || 'volume',
+    fTime: g('cb-fTime') || 'time',
+    quotePath: g('cb-quotePath'),
+    fBid: g('cb-fBid') || 'bid',
+    fAsk: g('cb-fAsk') || 'ask',
+    balancePath: g('cb-balancePath'),
+    fBalance: g('cb-fBalance') || 'balance',
+    fCurrency: g('cb-fCurrency') || 'currency',
+    orderPath: g('cb-orderPath'),
+    orderBody: g('cb-orderBody'),
+    orderIdPath: g('cb-orderIdPath') || 'id',
+    orderStatusPath: g('cb-orderStatusPath'),
+    fStatus: g('cb-fStatus') || 'status',
+    filledWords: g('cb-filledWords') || 'filled,done,closed',
+    cancelPath: g('cb-cancelPath'),
+    cancelMethod: g('cb-cancelMethod') || 'DELETE'
+  };
+}
+
+function clearCustomCache(){
+  Object.keys(customProvidersCache).forEach(k => { delete customProvidersCache[k]; });
+}
+
+function openBrokerForm(id){
+  const s = state.settings;
+  if(!Array.isArray(s.customBrokers)) s.customBrokers = [];
+  const cfg = id ? (s.customBrokers.find(c => c.id === id) || null) : null;
+  openSheet(cfg ? 'ویرایش بروکر دستی' : 'افزودن بروکر دستی', brokerFormHtml(cfg));
+}
+
+function saveCustomBroker(id){
+  const cfg = readBrokerForm();
+  if(!cfg.baseUrl){
+    toast('آدرس پایه (Base URL) را وارد کنید');
+    return;
+  }
+  const s = state.settings;
+  if(!Array.isArray(s.customBrokers)) s.customBrokers = [];
+  if(id){
+    const i = s.customBrokers.findIndex(c => c.id === id);
+    if(i >= 0) s.customBrokers[i] = Object.assign(cfg, { id: id });
+  } else {
+    const newId = 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    s.customBrokers.push(Object.assign(cfg, { id: newId }));
+    s.broker = 'cb:' + newId;
+    if(s.symbols[s.broker] == null) s.symbols[s.broker] = 'BTCUSDT';
+  }
+  clearCustomCache();
+  saveStore();
+  closeSheet(false);
+  renderSettings();
+  renderToday();
+  toast('بروکر دستی ذخیره شد ✓');
+}
+
+function deleteCustomBroker(id){
+  const s = state.settings;
+  if(!Array.isArray(s.customBrokers)) return;
+  s.customBrokers = s.customBrokers.filter(c => c.id !== id);
+  delete s.symbols['cb:' + id];
+  if(s.broker === 'cb:' + id) s.broker = 'okx';
+  clearCustomCache();
+  saveStore();
+  renderSettings();
+  renderToday();
+  toast('بروکر دستی حذف شد');
 }
 
 function goView(name){
@@ -2381,6 +2858,16 @@ function bindEvents(){
     const ml = e.target.closest ? e.target.closest('[data-mail]') : null;
     if(ml){
       sendReportByEmail(ml.getAttribute('data-mail'));
+      return;
+    }
+    const sb = e.target.closest ? e.target.closest('[data-save-broker]') : null;
+    if(sb){
+      saveCustomBroker(sb.getAttribute('data-save-broker') || '');
+      return;
+    }
+    if(e.target.id === 'cbTemplate'){
+      fillBrokerForm(CUSTOM_BINANCE_TEMPLATE);
+      return;
     }
   });
   document.addEventListener('keydown', e => {
@@ -2390,13 +2877,22 @@ function bindEvents(){
   // تنظیمات
   $('sBroker').addEventListener('change', e => {
     readSettingsFromForm();
-    state.settings.broker = e.target.value === 'oanda' ? 'oanda' : 'okx';
+    const v = String(e.target.value || '');
+    state.settings.broker = (v === 'oanda' || v === 'okx' || isCustomId(v)) ? v : 'okx';
     state.acct = null;
     state.posLastSync = 0;
     saveStore();
     renderSettings();
     renderToday();
-    toast('بروکر فعال: ' + providers[state.settings.broker].label);
+    toast('بروکر فعال: ' + providerLabel(state.settings.broker));
+  });
+
+  $('addBrokerBtn').addEventListener('click', () => { openBrokerForm(null); });
+  $('customBrokerList').addEventListener('click', e => {
+    const ed = e.target.closest ? e.target.closest('[data-edit-broker]') : null;
+    if(ed){ openBrokerForm(ed.getAttribute('data-edit-broker')); return; }
+    const del = e.target.closest ? e.target.closest('[data-del-broker]') : null;
+    if(del) deleteCustomBroker(del.getAttribute('data-del-broker'));
   });
 
   const ids = ['sOkxKey','sOkxSecret','sOkxPass','sOandaToken','sOandaAcct','sOandaEnv',
@@ -2425,7 +2921,7 @@ function bindEvents(){
 
   $('testBtn').addEventListener('click', async () => {
     readSettingsFromForm();
-    const provider = providers[state.settings.broker];
+    const provider = getProvider(state.settings.broker);
     const msg = $('testMsg');
     if(!provider.hasKeys()){
       msg.textContent = 'کلیدهای این بروکر را وارد کنید';
@@ -2457,7 +2953,7 @@ function init(){
   renderSettings();
   goView('today');
 
-  const provider = providers[state.settings.broker];
+  const provider = getProvider(state.settings.broker);
   if(provider.hasKeys()){
     // همگام‌سازی وضعیت با بروکر با هر بار باز شدن صفحه
     setTimeout(() => { syncNow(true); }, 600);

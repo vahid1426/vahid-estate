@@ -1,0 +1,49 @@
+{
+  "name": "vahid-trade-platform",
+  "productName": "Vahid Trade Platform",
+  "version": "1.0.0",
+  "description": "پلتفرم معامله — اجرای خودکار خرید و فروش با توجه به اسپرد",
+  "main": "main.js",
+  "author": "Vahid",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "ir.vahid.tradeplatform",
+    "productName": "Vahid Trade Platform",
+    "directories": {
+      "output": "release"
+    },
+    "artifactName": "Vahid-Trade-Platform-Setup-${version}.${ext}",
+    "files": [
+      "main.js",
+      "package.json",
+      "trade.html",
+      "market.html",
+      "platform.html"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "پلتفرم معامله",
+      "runAfterFinish": true
+    }
+  }
+}
