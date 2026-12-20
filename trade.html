@@ -1677,7 +1677,7 @@ async function monitorTick(){
   finally{ state.monBusy = false; }
 }
 
-async function syncNow(){
+async function syncNow(silent){
   const provider = providers[state.settings.broker];
   const msg = $('posHint');
   if(!provider.hasKeys()){
@@ -1745,13 +1745,15 @@ async function syncNow(){
     state.posLastSync = Date.now();
     saveStore();
     msg.textContent = '';
-    toast('همگام‌سازی انجام شد ✓');
+    if(!silent) toast('همگام‌سازی انجام شد ✓');
     renderToday();
     renderPositions();
   }catch(err){
     msg.textContent = 'همگام‌سازی نشد: ' + errText(err);
-    $('posErr').hidden = false;
-    $('posErrText').textContent = errText(err);
+    if(!silent){
+      $('posErr').hidden = false;
+      $('posErrText').textContent = errText(err);
+    }
   }
 }
 
@@ -2194,6 +2196,7 @@ async function closeTradeFlow(id){
       addNote(isoDay(), 'دستور بستن ' + t.symbol + ' با قیمت بازار ثبت شد');
       saveStore();
       toast('دستور بستن ثبت شد؛ با همگام‌سازی نتیجه مشخص می‌شود');
+      setTimeout(() => { syncNow(true); }, 5000);
     } else {
       const res = await provider.closePosition(t.symbol, t.side);
       t.status = 'closed';
@@ -2456,13 +2459,8 @@ function init(){
 
   const provider = providers[state.settings.broker];
   if(provider.hasKeys()){
-    provider.getBalance().then(res => {
-      state.acct = { ok: true, broker: provider.id, balance: res.balance, currency: res.currency };
-      renderToday();
-    }).catch(err => {
-      state.acct = null;
-      renderToday();
-    });
+    // همگام‌سازی وضعیت با بروکر با هر بار باز شدن صفحه
+    setTimeout(() => { syncNow(true); }, 600);
   }
 
   monitorTick();
