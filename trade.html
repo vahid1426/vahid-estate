@@ -331,7 +331,7 @@
           </div>
           <button class="btn bad sm" id="stopBtn" type="button">توقف اضطراری</button>
         </div>
-        <div class="hint" id="stopHint" style="margin-top:6px" hidden>توقف اضطراری فعال است؛ بررسی روزانه و اجرای خودکار متوقف شدهاند.</div>
+        <div class="hint" id="stopHint" style="margin-top:6px" hidden>توقف اضطراری فعال است؛ سفارشهای ورود در انتظار لغو شدهاند و اجرای خودکار تا خاموش کردن آن انجام نمیشود (حد ضرر و حد سود پوزیشنهای باز سر جای خود میماند).</div>
       </div>
 
       <div class="card pad" style="margin-bottom:14px">
@@ -2129,6 +2129,36 @@ async function cancelBrokerOrder(orderId, symbol){
   }
 }
 
+async function triggerEmergencyStop(){
+  const s = state.settings;
+  s.emergencyStop = true;
+  saveStore();
+  renderToday();
+  const provider = providers[s.broker] || okxProvider;
+  const pending = openTrades().filter(t => t.status === 'pending');
+  if(!provider.hasKeys() || !pending.length){
+    toast('توقف اضطراری فعال شد؛ اجرای بعدی انجام نمیشود');
+    return;
+  }
+  let cancelled = 0, failed = 0;
+  for(const t of pending){
+    try{
+      await provider.cancelOrder(t.symbol, t.orderId);
+      t.status = 'cancelled';
+      t.closedAt = Date.now();
+      addNote(isoDay(), 'با توقف اضطراری، سفارش ' + t.symbol + ' لغو شد');
+      cancelled++;
+    }catch(err){
+      failed++;
+    }
+  }
+  saveStore();
+  renderToday();
+  if(state.view === 'positions') renderPositions();
+  toast('توقف اضطراری فعال شد · ' + toFa(cancelled) + ' سفارش لغو شد' +
+    (failed ? ' · ' + toFa(failed) + ' سفارش لغو نشد' : ''));
+}
+
 async function closeTradeFlow(id){
   const t = allTrades().find(x => x.id === id);
   if(!t) return;
@@ -2290,10 +2320,14 @@ function bindEvents(){
   $('runBtn').addEventListener('click', () => { runDailyCheck('manual'); });
 
   $('stopBtn').addEventListener('click', () => {
-    state.settings.emergencyStop = !state.settings.emergencyStop;
-    saveStore();
-    toast(state.settings.emergencyStop ? 'توقف اضطراری فعال شد؛ اجرای بعدی انجام نمی‌شود' : 'توقف اضطراری خاموش شد');
-    renderToday();
+    if(state.settings.emergencyStop){
+      state.settings.emergencyStop = false;
+      saveStore();
+      toast('توقف اضطراری خاموش شد');
+      renderToday();
+      return;
+    }
+    triggerEmergencyStop();
   });
 
   $('emailBtn').addEventListener('click', () => {
