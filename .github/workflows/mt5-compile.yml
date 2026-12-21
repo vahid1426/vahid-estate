@@ -55,17 +55,32 @@ jobs:
           Write-Host "metaeditor: $me"
           $src = (Resolve-Path 'mt5\VahidTradeBot.mq5').Path
           $log = Join-Path (Get-Location) 'mt5\compile.log'
-          $inc = Join-Path (Split-Path $me -Parent) 'MQL5'
-          Write-Host "inc: $inc"
-          & $me /compile:"$src" /inc:"$inc" /log:"$log"
-          Start-Sleep -Seconds 3
-          if(Test-Path $log){
-            $raw = [System.IO.File]::ReadAllBytes($log)
-            $txt = if($raw.Length -ge 2 -and $raw[0] -eq 0xFF -and $raw[1] -eq 0xFE){ [System.Text.Encoding]::Unicode.GetString($raw) } else { [System.Text.Encoding]::UTF8.GetString($raw) }
-            Write-Host '--- compile.log ---'
-            Write-Host $txt
-          }
           $ex5 = Join-Path (Split-Path $src -Parent) 'VahidTradeBot.ex5'
+          if(Test-Path $ex5){ Remove-Item $ex5 -Force }
+          if(Test-Path $log){ Remove-Item $log -Force }
+          $p = Start-Process -FilePath $me -ArgumentList "/compile:$src", "/log:$log" -PassThru
+          $txt = ''
+          for($i = 0; $i -lt 90; $i++){
+            Start-Sleep -Seconds 1
+            $alive = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
+            if(!$alive -and (Test-Path $ex5)){ break }
+            if(!$alive -and $i -gt 5){ break }
+          }
+          if(Test-Path $log){
+            for($i = 0; $i -lt 15; $i++){
+              try{
+                $fs = [System.IO.File]::Open($log, 'Open', 'Read', 'ReadWrite')
+                $fs.Close()
+                break
+              }catch{ Start-Sleep -Seconds 1 }
+            }
+            try{
+              $raw = [System.IO.File]::ReadAllBytes($log)
+              $txt = if($raw.Length -ge 2 -and $raw[0] -eq 0xFF -and $raw[1] -eq 0xFE){ [System.Text.Encoding]::Unicode.GetString($raw) } else { [System.Text.UTF8Encoding]::new($false).GetString($raw) }
+            }catch{ Write-Host 'خواندن لاگ ناموفق بود' }
+          }
+          Write-Host '--- compile.log ---'
+          Write-Host $txt
           if(!(Test-Path $ex5)){ Write-Host 'compile failed: VahidTradeBot.ex5 not produced'; exit 1 }
           Write-Host "EX5 built: $ex5"
           Get-Item $ex5 | Select-Object Name, Length
