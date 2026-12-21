@@ -8,12 +8,15 @@
 
 ### راه ۱ (ساده‌تر) — فایل آمادهٔ `.ex5` را دانلود کنید
 
-گردش‌کار GitHub Actions خودش هر بار که فایل `mq5/VahidTradeBot.mq5` تغییر کند، متاتریدر ۵ را روی سرور ویندوزی نصب می‌کند، بات را با `metaeditor64.exe` کامپایل می‌کند و `.ex5` را در Releases می‌گذارد:
+گردش‌کار GitHub Actions خودش هر بار که فایل `mt5/VahidTradeBot.mq5` تغییر کند، متاتریدر ۵ را روی سرور ویندوزی نصب می‌کند، بات را با `metaeditor64.exe` کامپایل می‌کند و `.ex5` را در Releases می‌گذارد:
 
-- دانلود مستقیم: https://github.com/vahid1426/vahid-estate/releases/download/mt5-bot/VahidTradeBot.ex5
+- دانلود مستقیم `.ex5`: https://github.com/vahid1426/vahid-estate/releases/download/mt5-bot/VahidTradeBot.ex5
+- دانلود بستهٔ نصب خودکار: https://github.com/vahid1426/vahid-estate/releases/download/mt5-bot/VahidTradeBot-MT5.zip
 - صفحهٔ انتشار: https://github.com/vahid1426/vahid-estate/releases/tag/mt5-bot
 
-بعد روی کامپیوتر:
+**نصب خودکار (پیشنهادی):** بستهٔ ZIP را روی کامپیوتر باز (Extract) کنید و روی `install-mt5-bot.cmd` دوبار کلیک کنید؛ اسکریپت خودش `VahidTradeBot.ex5` را در `MQL5\Experts` همهٔ متاتریدرهای ۵ روی سیستم کپی می‌کند و می‌گوید کجا کپی شده. بعد متاتریدر را باز کنید → Navigator → روی Expert Advisors راست‌کلیک → Refresh → بات را روی چارت بکشید → Algo Trading روشن.
+
+**نصب دستی:**
 1. در متاتریدر ۵: **File → Open Data Folder** → پوشهٔ `MQL5` → پوشهٔ `Experts` را باز کنید.
 2. فایل `VahidTradeBot.ex5` را داخل پوشهٔ Experts کپی کنید.
 3. در متاتریدر: **View → Navigator** (Ctrl+N) → روی **Expert Advisors** راست‌کلیک → **Refresh** (یا F5).

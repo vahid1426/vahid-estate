@@ -85,12 +85,21 @@ jobs:
           Write-Host "EX5 built: $ex5"
           Get-Item $ex5 | Select-Object Name, Length
 
+      - name: Pack one-click installer zip
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Copy-Item 'mt5\VahidTradeBot.ex5' 'mt5\setup\VahidTradeBot.ex5' -Force
+          Compress-Archive -Path 'mt5\setup\*' -DestinationPath 'mt5\VahidTradeBot-MT5.zip' -Force
+          Get-Item 'mt5\VahidTradeBot-MT5.zip' | Select-Object Name, Length
+
       - name: Upload ex5 artifact
         uses: actions/upload-artifact@v4
         with:
           name: mt5-bot-ex5
           path: |
             mt5/VahidTradeBot.ex5
+            mt5/VahidTradeBot-MT5.zip
             mt5/compile.log
           if-no-files-found: error
 
@@ -102,4 +111,4 @@ jobs:
         run: |
           $ErrorActionPreference = 'Continue'
           gh release delete mt5-bot --yes --cleanup-tag 2>$null
-          gh release create mt5-bot mt5/VahidTradeBot.ex5 --title "بات متاتریدر ۵ — آخرین نسخه" --notes "فایل کامپایل‌شدهٔ VahidTradeBot.ex5 — آن را در MQL5\Experts بگذارید، در Navigator روی Expert Advisors راست‌کلیک ← Refresh و بعد بات را روی چارت بکشید. لینک همیشگی: https://github.com/vahid1426/vahid-estate/releases/download/mt5-bot/VahidTradeBot.ex5"
+          gh release create mt5-bot mt5/VahidTradeBot.ex5 mt5/VahidTradeBot-MT5.zip --title "بات متاتریدر ۵ — آخرین نسخه" --notes "فایل VahidTradeBot.ex5 (کامپایل‌شده) + بستهٔ نصب خودکار VahidTradeBot-MT5.zip (فایل‌ها را Extract کنید و install-mt5-bot.cmd را دوبار کلیک کنید تا خودش ex5 را در MQL5\Experts همهٔ متاتریدرهای ۵ کپی کند). لینک‌ها: https://github.com/vahid1426/vahid-estate/releases/download/mt5-bot/VahidTradeBot.ex5 و https://github.com/vahid1426/vahid-estate/releases/download/mt5-bot/VahidTradeBot-MT5.zip"
