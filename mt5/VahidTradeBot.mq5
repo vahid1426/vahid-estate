@@ -8,8 +8,6 @@
 #property version   "1.00"
 #property description "بات معامله متاتریدر ۵: بررسی روزانهٔ نمادها، سیگنال با درصد اطمینان از EMA/RSI/MACD/حجم، بررسی اسپرد لحظه‌ای، سفارش limit با حد ضرر و هدف، گزارش روزانه به فایل و ایمیل."
 
-#include <Trade\Trade.mqh>
-
 //+------------------------------------------------------------------+
 //| ورودی‌ها                                                          |
 //+------------------------------------------------------------------+
@@ -57,13 +55,16 @@ input bool     InpAlertOnTrade        = true;      // هشدار روی چارت
 //+------------------------------------------------------------------+
 //| متغیرهای عمومی                                                    |
 //+------------------------------------------------------------------+
-CTrade  trade;
 string  gSymbols[];
 int     gSymbolCount = 0;
 bool    gEmergencyStop = false;
 string  gLastInfo = "";
 string  gAutoTime = "09:30";
 string  gMonthsFa[12] = {"فروردین","اردیبهشت","خرداد","تیر","مرداد","شهریور","مهر","آبان","آذر","دی","بهمن","اسفند"};
+ENUM_ORDER_TYPE_FILLING gFilling = ORDER_FILLING_FOK;
+uint    gLastRetcode = 0;
+string  gLastRetdesc = "";
+ulong   gLastOrderTicket = 0;
 
 //+------------------------------------------------------------------+
 struct SigResult
@@ -483,9 +484,50 @@ bool EvalSymbol(string sym, SigResult &res)
 void SetFillingFor(string sym)
 {
    long fm = SymbolInfoInteger(sym, SYMBOL_FILLING_MODE);
-   if((fm & SYMBOL_FILLING_FOK) != 0) trade.SetTypeFilling(ORDER_FILLING_FOK);
-   else if((fm & SYMBOL_FILLING_IOC) != 0) trade.SetTypeFilling(ORDER_FILLING_IOC);
-   else trade.SetTypeFilling(ORDER_FILLING_RETURN);
+   if((fm & SYMBOL_FILLING_FOK) != 0) gFilling = ORDER_FILLING_FOK;
+   else if((fm & SYMBOL_FILLING_IOC) != 0) gFilling = ORDER_FILLING_IOC;
+   else gFilling = ORDER_FILLING_RETURN;
+}
+
+//+------------------------------------------------------------------+
+//| ثبت سفارش limit (بدون نیاز به کتابخانهٔ Trade.mqh)                   |
+//+------------------------------------------------------------------+
+bool PlaceLimitTicket(string sym, int side, double vol, double price, double sl, double tp, string cmt)
+{
+   MqlTradeRequest req;
+   MqlTradeResult  res;
+   ZeroMemory(req);
+   ZeroMemory(res);
+   req.action       = TRADE_ACTION_PENDING;
+   req.symbol       = sym;
+   req.type         = (side == 1) ? ORDER_TYPE_BUY_LIMIT : ORDER_TYPE_SELL_LIMIT;
+   req.volume       = vol;
+   req.price        = price;
+   req.sl           = sl;
+   req.tp           = tp;
+   req.magic        = InpMagic;
+   req.deviation    = (ulong)MathMax(1, InpSlippagePoints);
+   req.type_filling = gFilling;
+   req.type_time    = ORDER_TIME_GTC;
+   req.comment      = cmt;
+   bool ok = OrderSend(req, res);
+   gLastRetcode = res.retcode;
+   gLastRetdesc = res.comment;
+   gLastOrderTicket = res.order;
+   if(!ok) return false;
+   return (res.retcode == TRADE_RETCODE_DONE || res.retcode == TRADE_RETCODE_PLACED || res.retcode == TRADE_RETCODE_DONE_PARTIAL);
+}
+
+bool DeleteTicket(ulong ticket)
+{
+   MqlTradeRequest req;
+   MqlTradeResult  res;
+   ZeroMemory(req);
+   ZeroMemory(res);
+   req.action = TRADE_ACTION_REMOVE;
+   req.order  = ticket;
+   bool ok = OrderSend(req, res);
+   return ok && (res.retcode == TRADE_RETCODE_DONE || res.retcode == TRADE_RETCODE_PLACED);
 }
 
 //+------------------------------------------------------------------+
@@ -678,7 +720,7 @@ int CancelAllPending()
       if(OrderGetInteger(ORDER_MAGIC) != InpMagic) continue;
       ENUM_ORDER_TYPE ot = (ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE);
       if(ot != ORDER_TYPE_BUY_LIMIT && ot != ORDER_TYPE_SELL_LIMIT) continue;
-      if(trade.OrderDelete(tk)) cnt++;
+      if(DeleteTicket(tk)) cnt++;
    }
    return cnt;
 }
@@ -938,24 +980,16 @@ void RunDailyCheck(bool manual)
       }
 
       SetFillingFor(sym);
-      bool ok = false;
       string cmt = "";
-      if(ev.side == 1)
-      {
-         cmt = "VahidBot B " + IntegerToString(ev.confidence);
-         ok = trade.BuyLimit(vol, entry, sym, sl, tp, ORDER_TIME_GTC, 0, cmt);
-      }
-      else
-      {
-         cmt = "VahidBot S " + IntegerToString(ev.confidence);
-         ok = trade.SellLimit(vol, entry, sym, sl, tp, ORDER_TIME_GTC, 0, cmt);
-      }
-      uint rc = trade.ResultRetcode();
-      if(ok && (rc == (uint)TRADE_RETCODE_DONE || rc == (uint)TRADE_RETCODE_PLACED || rc == (uint)TRADE_RETCODE_DONE_PARTIAL))
+      if(ev.side == 1) cmt = "VahidBot B " + IntegerToString(ev.confidence);
+      else cmt = "VahidBot S " + IntegerToString(ev.confidence);
+      bool ok = PlaceLimitTicket(sym, ev.side, vol, entry, sl, tp, cmt);
+      uint rc = gLastRetcode;
+      if(ok)
       {
          placedCount++;
          line = "- " + sym + ": " + sigName + " | " + common + " | سفارش limit ثبت شد (شناسه " +
-                IntegerToString((long)trade.ResultOrder()) + "): ورود " + DoubleToString(entry, digits) +
+                IntegerToString((long)gLastOrderTicket) + "): ورود " + DoubleToString(entry, digits) +
                 "، حد ضرر " + DoubleToString(sl, digits) + "، هدف " + DoubleToString(tp, digits) +
                 "، حجم " + DoubleToString(vol, VolumeDigits(sym));
          AddLine(rl, line);
@@ -965,7 +999,7 @@ void RunDailyCheck(bool manual)
       {
          skipped++;
          line = "- " + sym + ": " + sigName + " | " + common + " | ثبت سفارش ناموفق: " +
-                trade.ResultRetcodeDescription() + " (کد " + IntegerToString((int)rc) + ")";
+                gLastRetdesc + " (کد " + IntegerToString((int)rc) + ")";
          AddLine(rl, line);
          Print(line);
       }
@@ -1024,7 +1058,7 @@ void ExpireOldOrders()
       if(now - setup >= (datetime)InpOrderExpireHours * 3600)
       {
          string sym = OrderGetString(ORDER_SYMBOL);
-         if(trade.OrderDelete(tk))
+         if(DeleteTicket(tk))
             PrintFormat("سفارش limit پرنشدهٔ %s پس از %d ساعت لغو شد", sym, InpOrderExpireHours);
       }
    }
@@ -1077,9 +1111,6 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
 //+------------------------------------------------------------------+
 int OnInit()
 {
-   trade.SetExpertMagicNumber(InpMagic);
-   trade.SetDeviationInPoints((ulong)MathMax(1, InpSlippagePoints));
-
    gAutoTime = TrimStr(InpAutoTime);
    if(StringLen(gAutoTime) == 4 && StringGetCharacter(gAutoTime, 1) == ':') gAutoTime = "0" + gAutoTime;
    if(StringLen(gAutoTime) != 5 || StringGetCharacter(gAutoTime, 2) != ':') gAutoTime = "09:30";
