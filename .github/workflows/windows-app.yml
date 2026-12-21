@@ -55,5 +55,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "win-v1.0.${{ github.run_number }}"
-          gh release create $tag desktop/release/*.exe --title "Windows app ($tag)" --notes "نسخهٔ ویندوزی پلتفرم معامله — فایل Setup را دانلود و روی ویندوز نصب کنید."
+          $ErrorActionPreference = 'Continue'
+          gh release delete win-app --yes --cleanup-tag 2>$null
+          gh release create win-app desktop/release/*.exe --title "نسخهٔ ویندوزی پلتفرم معامله — آخرین نسخه" --notes "نسخهٔ ویندوزی پلتفرم معامله — فایل Setup را دانلود و روی ویندوز نصب کنید. لینک همیشگی: https://github.com/vahid1426/vahid-estate/releases/download/win-app/Vahid-Trade-Platform-Setup-1.0.0.exe"

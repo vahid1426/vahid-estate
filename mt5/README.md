@@ -10,8 +10,8 @@
 
 گردش‌کار GitHub Actions خودش هر بار که فایل `mq5/VahidTradeBot.mq5` تغییر کند، متاتریدر ۵ را روی سرور ویندوزی نصب می‌کند، بات را با `metaeditor64.exe` کامپایل می‌کند و `.ex5` را در Releases می‌گذارد:
 
-- دانلود مستقیم: https://github.com/vahid1426/vahid-estate/releases/latest/download/VahidTradeBot.ex5
-- صفحهٔ انتشار: https://github.com/vahid1426/vahid-estate/releases/latest
+- دانلود مستقیم: https://github.com/vahid1426/vahid-estate/releases/download/mt5-bot/VahidTradeBot.ex5
+- صفحهٔ انتشار: https://github.com/vahid1426/vahid-estate/releases/tag/mt5-bot
 
 بعد روی کامپیوتر:
 1. در متاتریدر ۵: **File → Open Data Folder** → پوشهٔ `MQL5` → پوشهٔ `Experts` را باز کنید.

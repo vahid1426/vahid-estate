@@ -100,5 +100,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "mt5-v1.0.${{ github.run_number }}"
-          gh release create $tag mt5/VahidTradeBot.ex5 mt5/compile.log --title "MT5 bot ($tag)" --notes "فایل کامپایل‌شدهٔ VahidTradeBot.ex5 — آن را در MQL5\Experts بگذارید، در Navigator روی Expert Advisors راست‌کلیک ← Refresh و بعد بات را روی چارت بکشید."
+          $ErrorActionPreference = 'Continue'
+          gh release delete mt5-bot --yes --cleanup-tag 2>$null
+          gh release create mt5-bot mt5/VahidTradeBot.ex5 --title "بات متاتریدر ۵ — آخرین نسخه" --notes "فایل کامپایل‌شدهٔ VahidTradeBot.ex5 — آن را در MQL5\Experts بگذارید، در Navigator روی Expert Advisors راست‌کلیک ← Refresh و بعد بات را روی چارت بکشید. لینک همیشگی: https://github.com/vahid1426/vahid-estate/releases/download/mt5-bot/VahidTradeBot.ex5"
