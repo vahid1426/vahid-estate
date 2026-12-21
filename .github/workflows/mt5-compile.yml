@@ -1,0 +1,89 @@
+name: Compile MT5 bot
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'mt5/**'
+      - '.github/workflows/mt5-compile.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download MetaTrader 5 installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path C:\mt5setup | Out-Null
+          Invoke-WebRequest -Uri 'https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe' -OutFile 'C:\mt5setup\mt5setup.exe'
+          Get-Item 'C:\mt5setup\mt5setup.exe' | Select-Object Name, Length
+
+      - name: Install MetaTrader 5 silently
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $p = Start-Process -FilePath 'C:\mt5setup\mt5setup.exe' -ArgumentList '/auto', '/path:C:\MT5' -Wait -PassThru
+          Write-Host "installer exit code: $($p.ExitCode)"
+          Start-Sleep -Seconds 3
+          Get-Process terminal64 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Write-Host '--- C:\MT5 ---'
+          Get-ChildItem 'C:\MT5' -ErrorAction SilentlyContinue | Select-Object -First 40 Name
+          if(!(Test-Path 'C:\MT5\metaeditor64.exe')){
+            Write-Host '--- searching for metaeditor64.exe ---'
+            Get-ChildItem 'C:\' -Filter 'metaeditor64.exe' -Recurse -ErrorAction SilentlyContinue -Depth 4 | Select-Object FullName
+          }
+
+      - name: Compile VahidTradeBot.mq5
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $candidates = @('C:\MT5\metaeditor64.exe', 'C:\Program Files\MetaTrader 5\metaeditor64.exe')
+          $me = $null
+          foreach($c in $candidates){ if(Test-Path $c){ $me = $c; break } }
+          if(!$me){
+            $f = Get-ChildItem 'C:\' -Filter 'metaeditor64.exe' -Recurse -ErrorAction SilentlyContinue -Depth 4 | Select-Object -First 1
+            if($f){ $me = $f.FullName }
+          }
+          if(!$me){ Write-Host 'metaeditor64.exe not found'; exit 1 }
+          Write-Host "metaeditor: $me"
+          $src = (Resolve-Path 'mt5\VahidTradeBot.mq5').Path
+          $log = Join-Path (Get-Location) 'mt5\compile.log'
+          $inc = Join-Path (Split-Path $me -Parent) 'MQL5'
+          Write-Host "inc: $inc"
+          & $me /compile:"$src" /inc:"$inc" /log:"$log"
+          Start-Sleep -Seconds 3
+          if(Test-Path $log){
+            $raw = [System.IO.File]::ReadAllBytes($log)
+            $txt = if($raw.Length -ge 2 -and $raw[0] -eq 0xFF -and $raw[1] -eq 0xFE){ [System.Text.Encoding]::Unicode.GetString($raw) } else { [System.Text.Encoding]::UTF8.GetString($raw) }
+            Write-Host '--- compile.log ---'
+            Write-Host $txt
+          }
+          $ex5 = Join-Path (Split-Path $src -Parent) 'VahidTradeBot.ex5'
+          if(!(Test-Path $ex5)){ Write-Host 'compile failed: VahidTradeBot.ex5 not produced'; exit 1 }
+          Write-Host "EX5 built: $ex5"
+          Get-Item $ex5 | Select-Object Name, Length
+
+      - name: Upload ex5 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mt5-bot-ex5
+          path: |
+            mt5/VahidTradeBot.ex5
+            mt5/compile.log
+          if-no-files-found: error
+
+      - name: Publish release with ex5
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "mt5-v1.0.${{ github.run_number }}"
+          gh release create $tag mt5/VahidTradeBot.ex5 mt5/compile.log --title "MT5 bot ($tag)" --notes "فایل کامپایل‌شدهٔ VahidTradeBot.ex5 — آن را در MQL5\Experts بگذارید، در Navigator روی Expert Advisors راست‌کلیک ← Refresh و بعد بات را روی چارت بکشید."
