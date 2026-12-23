@@ -138,6 +138,13 @@
     border:1px solid color-mix(in srgb,var(--bad) 30%,transparent);
   }
 
+  /* ============ regime & fundamental ============ */
+  .regime-card{margin-bottom:14px}
+  .regime-card.tone-on{border-color:color-mix(in srgb,var(--ok) 45%,var(--line))}
+  .regime-card.tone-off{border-color:color-mix(in srgb,var(--bad) 45%,var(--line))}
+  .split-scores{display:flex;gap:12px;flex-wrap:wrap;font-size:10.5px;color:var(--ink2);font-weight:700;margin-bottom:2px}
+  .split-scores b{color:var(--ink);font-weight:800}
+
   /* ============ status card ============ */
   .status-card{padding:16px;margin-bottom:14px}
   .stat-lbl{font-size:11px;font-weight:800;color:var(--ink2);margin-bottom:2px}
@@ -261,7 +268,7 @@
   <div id="listView">
   <section class="view-head">
     <h2>اسکن روزانهٔ بازار ارز دیجیتال</h2>
-    <p>۱۰۰ ارز برتر بر اساس ارزش بازار بررسی می‌شود و برای هر ارز RSI(14)، MACD(12,26,9)، میانگین‌های متحرک EMA20/50/200، حجم نسبت به میانگین ۳۰ روزه و فاصله از سقف و کف ۳۰ روزه در یک امتیاز ۰ تا ۱۰۰ جمع می‌شود. تحلیل روی کندل‌های روزانهٔ بسته‌شدهٔ Binance انجام می‌شود و توصیهٔ سرمایه‌گذاری نیست.</p>
+    <p>۱۰۰ ارز برتر بر اساس ارزش بازار بررسی می‌شود؛ امتیاز نهایی از امتیاز تکنیکال (RSI(14)، MACD(12,26,9)، EMA20/50/200، حجم نسبت به میانگین ۳۰ روزه و فاصله از سقف و کف ۳۰ روزه روی کندل‌های روزانهٔ بسته‌شدهٔ Binance) و امتیاز فوندومنتال (ارزش بازار و رتبه، نقدشوندگی، عرضهٔ آزادنشده/FDV، بازدهی ۳۰ روزه، قدرت نسبی در برابر BTC و فاصله از سقف تاریخی) ساخته می‌شود. وضعیت کلی بازار از دادهٔ CoinGecko /global و شاخص ترس و طمع تعیین می‌شود و توصیهٔ سرمایه‌گذاری نیست.</p>
   </section>
 
   <div class="banner bad" id="errBanner" hidden>
@@ -280,6 +287,8 @@
     </div>
     <div class="progress" id="progWrap" hidden><i id="progBar"></i></div>
   </div>
+
+  <div class="card pad regime-card" id="regimeBox" hidden><div id="regimeBody"></div></div>
 
   <div class="toolbar">
     <div class="chips" id="sigChips" role="group" aria-label="فیلتر نوع سیگنال"></div>
@@ -442,7 +451,11 @@ function ic(name, cls){
 /* ============================================================
    1) constants
    ============================================================ */
-const CG_URL = 'https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=1&sparkline=false&price_change_percentage=24h';
+const CG_URL = 'https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=1&sparkline=false&price_change_percentage=24h,7d,30d';
+const CG_GLOBAL_URL = 'https://api.coingecko.com/api/v3/global';
+const FNG_URL = 'https://api.alternative.me/fng/?limit=1&format=json';
+const SCAN_VERSION = 2;
+const TECH_W = 0.6, FUND_W = 0.4;   // سهم امتیاز تکنیکال و فوندومنتال در امتیاز نهایی
 const BINANCE_BASES = ['https://data-api.binance.vision', 'https://api.binance.com'];
 const CACHE_KEY = 'vahidMarket.scan.v1';
 const THEME_KEY = 'vahidMarket.theme';
@@ -496,6 +509,7 @@ function loadCache(){
     if(!raw) return null;
     const c = JSON.parse(raw);
     if(!c || !Array.isArray(c.coins) || !c.coins.length || !c.at) return null;
+    if(!c.v || c.v < SCAN_VERSION) return null; // کش قدیمی بدون امتیاز فوندومنتال → اسکن تازه
     return c;
   }catch(e){ return null; }
 }
@@ -721,6 +735,129 @@ function analyzeCoin(candles){
 }
 
 /* ============================================================
+   4.5) امتیاز فوندومنتال + رژیم کلی بازار
+   ============================================================ */
+function numOrNull(v){
+  if(v == null || v === '') return null;
+  const n = Number(v);
+  return isFinite(n) ? n : null;
+}
+function signalOf(score){
+  return score >= 70 ? 'strongBuy'
+       : score >= 58 ? 'buy'
+       : score >= 42 ? 'wait'
+       : score >= 30 ? 'sell' : 'strongSell';
+}
+function fngLabel(v){
+  if(v == null || !isFinite(v)) return '';
+  if(v <= 24) return 'ترس شدید';
+  if(v <= 44) return 'ترس';
+  if(v <= 55) return 'خنثی';
+  if(v <= 75) return 'طمع';
+  return 'طمع شدید';
+}
+
+function fundamentalScore(c, btc30){
+  let score = 50;
+  const reasons = [];
+  const add = (dir, w, text) => {
+    score += (dir === 'down' ? -w : w);
+    reasons.push({ dir: dir, w: w, text: text });
+  };
+
+  const rank = numOrNull(c.market_cap_rank);
+  if(rank != null && rank > 0){
+    if(rank <= 20) add('up', 6, 'ارزش بازار بالا (رتبهٔ ' + toFa(rank) + ')');
+    else if(rank >= 80) add('down', 6, 'ارزش بازار کوچک (رتبهٔ ' + toFa(rank) + ')');
+  }
+
+  const mcap = numOrNull(c.market_cap);
+  const vol = numOrNull(c.total_volume);
+  if(mcap != null && mcap > 0 && vol != null && vol > 0){
+    const liq = vol / mcap;
+    if(liq >= 0.03) add('up', 10, 'نقدشوندگی خوب: حجم ۲۴ساعته ' + fa1(liq * 100) + '٪ ارزش بازار');
+    else if(liq < 0.003) add('down', 10, 'نقدشوندگی کم: حجم ۲۴ساعته ' + fa1(liq * 100) + '٪ ارزش بازار');
+  }
+
+  const fdv = numOrNull(c.fully_diluted_valuation);
+  if(mcap != null && mcap > 0 && fdv != null && fdv > 0){
+    const r = fdv / mcap;
+    if(r <= 1.25) add('up', 6, 'عرضهٔ آزادنشدهٔ کم: ارزش کاملاً رقیق‌شده ' + fa1(r) + ' برابر ارزش بازار');
+    else if(r >= 2.5) add('down', 8, 'عرضهٔ آزادنشدهٔ زیاد: ارزش کاملاً رقیق‌شده ' + fa1(r) + ' برابر ارزش بازار');
+  }
+
+  const ch30 = numOrNull(c.price_change_percentage_30d_in_currency);
+  if(ch30 != null){
+    if(ch30 >= 20) add('up', 10, 'بازدهی ۳۰ روزه +' + fa1(ch30) + '٪');
+    else if(ch30 <= -25) add('down', 10, 'بازدهی ۳۰ روزه ' + fa1(ch30) + '٪');
+  }
+  if(ch30 != null && btc30 != null){
+    const rs = ch30 - btc30;
+    if(rs >= 10) add('up', 8, 'قدرت نسبی در برابر BTC: ' + fa1(rs) + ' واحد درصد بهتر در ۳۰ روز');
+    else if(rs <= -10) add('down', 8, 'ضعف نسبی در برابر BTC: ' + fa1(Math.abs(rs)) + ' واحد درصد بدتر در ۳۰ روز');
+  }
+
+  const ath = numOrNull(c.ath_change_percentage);
+  if(ath != null){
+    if(ath >= -25) add('up', 5, 'نزدیک سقف تاریخی (' + fa1(Math.abs(ath)) + '٪ زیر سقف تاریخی)');
+    else if(ath <= -75) add('down', 5, 'بازدهی ' + fa1(Math.abs(ath)) + '٪ زیر سقف تاریخی');
+  }
+
+  score = Math.max(0, Math.min(100, Math.round(score)));
+  reasons.sort((a, b) => Math.abs(b.w || 0) - Math.abs(a.w || 0));
+  return { score: score, signal: signalOf(score), reasons: reasons };
+}
+
+function computeRegime(global, fng){
+  const out = {
+    tone: 'neutral', label: 'خنثی', reasons: [],
+    mcapUsd: null, mcapChg24: null, btcDom: null,
+    fngValue: null, fngClass: ''
+  };
+  try{
+    const g = global && global.data ? global.data : null;
+    if(g){
+      out.mcapUsd = numOrNull((g.total_market_cap || {}).usd);
+      out.mcapChg24 = numOrNull(g.market_cap_change_percentage_24h_usd);
+      out.btcDom = numOrNull((g.market_cap_percentage || {}).btc);
+      if(g.fear_and_greed_index && g.fear_and_greed_index.value != null){
+        const v = Number(g.fear_and_greed_index.value);
+        if(isFinite(v)){ out.fngValue = v; out.fngClass = String(g.fear_and_greed_index.sentiment || ''); }
+      }
+    }
+  }catch(e){ /* ignore */ }
+  if(out.fngValue == null && fng && fng.data && fng.data[0]){
+    const v = Number(fng.data[0].value);
+    if(isFinite(v)){ out.fngValue = v; out.fngClass = String(fng.data[0].value_classification || ''); }
+  }
+
+  let riskOn = 0, riskOff = 0;
+  const push = (tone, text) => {
+    out.reasons.push({ tone: tone, text: text });
+    if(tone === 'on') riskOn++; else if(tone === 'off') riskOff++;
+  };
+
+  if(out.mcapChg24 != null){
+    if(out.mcapChg24 >= 1.5) push('on', 'رشد ' + fa1(out.mcapChg24) + '٪ ارزش کل بازار در ۲۴ ساعت');
+    else if(out.mcapChg24 <= -1.5) push('off', 'افت ' + fa1(Math.abs(out.mcapChg24)) + '٪ ارزش کل بازار در ۲۴ ساعت');
+  }
+  if(out.fngValue != null){
+    if(out.fngValue >= 55 && out.fngValue < 75) push('on', 'شاخص ترس و طمع ' + toFa(out.fngValue) + ' (' + fngLabel(out.fngValue) + ')');
+    else if(out.fngValue <= 45) push('off', 'شاخص ترس و طمع ' + toFa(out.fngValue) + ' (' + fngLabel(out.fngValue) + ')');
+    else if(out.fngValue >= 75) push('off', 'شاخص ترس و طمع ' + toFa(out.fngValue) + ' (' + fngLabel(out.fngValue) + '): اشباع خرید');
+    else out.reasons.push({ tone: 'neutral', text: 'شاخص ترس و طمع ' + toFa(out.fngValue) + ' (' + fngLabel(out.fngValue) + ')' });
+  }
+  if(out.btcDom != null){
+    if(out.btcDom >= 58) push('off', 'سهم BTC از بازار ' + fa1(out.btcDom) + '٪: تمرکز سرمایه در بیت‌کوین');
+    else if(out.btcDom <= 48) push('on', 'سهم BTC از بازار ' + fa1(out.btcDom) + '٪: فضای بهتر برای جایگزین‌ها');
+  }
+
+  if(riskOn > riskOff){ out.tone = 'on'; out.label = 'ریسک‌تبیز'; }
+  else if(riskOff > riskOn){ out.tone = 'off'; out.label = 'ریسک‌گریز'; }
+  return out;
+}
+
+/* ============================================================
    5) fetching (CoinGecko + Binance, مستقیم از مرورگر)
    ============================================================ */
 async function fetchJson(url, timeoutMs){
@@ -806,9 +943,16 @@ async function runScan(){
   renderAll();
 
   try{
-    const markets = await fetchJson(CG_URL, 20000);
+    const [markets, glob, fng] = await Promise.all([
+      fetchJson(CG_URL, 20000),
+      fetchJson(CG_GLOBAL_URL, 15000).catch(() => null),
+      fetchJson(FNG_URL, 12000).catch(() => null)
+    ]);
     if(!Array.isArray(markets) || !markets.length) throw new Error('پاسخ CoinGecko خالی بود');
     const list = markets.slice(0, 100);
+    const regime = computeRegime(glob, fng);
+    const btcRow = list.find(c => c.id === 'bitcoin') || markets.find(c => c.symbol === 'btc') || null;
+    const btc30 = btcRow ? numOrNull(btcRow.price_change_percentage_30d_in_currency) : null;
     const results = new Array(list.length).fill(null);
     let done = 0;
 
@@ -817,6 +961,10 @@ async function runScan(){
       let candles = null;
       try{ candles = await fetchKlines(pair); }catch(e){ candles = null; }
       const a = analyzeCoin(candles);
+      const f = fundamentalScore(c, btc30);
+      const finalScore = Math.max(0, Math.min(100, Math.round(a.score * TECH_W + f.score * FUND_W)));
+      const allReasons = (a.reasons || []).concat(f.reasons || []);
+      allReasons.sort((x, y) => Math.abs(y.w || 0) - Math.abs(x.w || 0));
       results[i] = {
         id: c.id,
         rank: c.market_cap_rank || null,
@@ -825,22 +973,26 @@ async function runScan(){
         image: c.image || '',
         price: c.current_price,
         change24: (c.price_change_percentage_24h == null ? null : c.price_change_percentage_24h),
+        change7: numOrNull(c.price_change_percentage_7d_in_currency),
+        change30: numOrNull(c.price_change_percentage_30d_in_currency),
         volume: c.total_volume,
         marketCap: c.market_cap,
-        score: a.score,
-        signal: a.signal,
-        reasons: a.reasons,
+        techScore: a.score,
+        fundScore: f.score,
+        score: finalScore,
+        signal: signalOf(finalScore),
+        reasons: allReasons,
         hasCandles: a.ok
       };
       done++;
-      setProgress('بررسی کندل روزانهٔ ' + toFa(done) + ' از ' + toFa(list.length) + ' ارز در Binance…', done / list.length);
+      setProgress('بررسی کندل روزانهٔ ' + toFa(done) + ' از ' + toFa(list.length) + ' ارز در Binance…', 0.05 + 0.95 * (done / list.length));
     });
 
     if(!results.some(r => r && r.hasCandles)){
       throw new Error('کندل‌های روزانه از Binance دریافت نشد (اتصال یا دسترسی به API را بررسی کنید)');
     }
 
-    state.scan = { day: isoDay(), at: Date.now(), coins: results };
+    state.scan = { v: SCAN_VERSION, day: isoDay(), at: Date.now(), regime: regime, coins: results };
     saveCache(state.scan);
     toast('اسکن بازار کامل شد ✓');
   }catch(err){
@@ -882,6 +1034,39 @@ function renderStatus(){
 
   $('errBanner').hidden = !state.error;
   if(state.error) $('errText').textContent = state.error;
+
+  renderRegime();
+}
+
+function renderRegime(){
+  const box = $('regimeBox');
+  const r = state.scan && state.scan.regime;
+  if(!r){ box.hidden = true; return; }
+  box.hidden = false;
+  box.className = 'card pad regime-card tone-' + r.tone;
+  const badgeCls = r.tone === 'on' ? 's-sbuy' : (r.tone === 'off' ? 's-ssell' : 's-wait');
+  const stats = [];
+  if(r.mcapUsd != null) stats.push('ارزش کل بازار: ' + shortUsd(r.mcapUsd));
+  if(r.mcapChg24 != null) stats.push('تغییر ۲۴ ساعت: ' + (r.mcapChg24 >= 0 ? '+' : '−') + fa1(Math.abs(r.mcapChg24)) + '٪');
+  if(r.btcDom != null) stats.push('سهم BTC: ' + fa1(r.btcDom) + '٪');
+  if(r.fngValue != null) stats.push('ترس و طمع: ' + toFa(r.fngValue) + ' (' + fngLabel(r.fngValue) + ')');
+  const note = r.reasons.length
+    ? (r.tone === 'on' ? 'شرایط کلی بازار برای ریسک‌پذیری مساعدتر است؛ در خریدها می‌توانید کمی جسورتر باشید.'
+      : r.tone === 'off' ? 'شرایط کلی بازار ریسک‌گریز است؛ در خریدها محتاط‌تر باشید و به سیگنال‌های فروش بیشتر اعتماد کنید.'
+      : 'وضعیت کلی بازار خنثی است؛ به سیگنال‌های تکنیکال و فوندومنتال خود نمادها تکیه کنید.')
+    : 'دادهٔ کلی بازار در دسترس نیست.';
+  $('regimeBody').innerHTML = '' +
+    '<div class="row between wrap gap">' +
+      '<div class="row gap" style="align-items:center">' +
+        '<h3 class="sec" style="margin:0">وضعیت کلی بازار</h3>' +
+        '<span class="sig ' + badgeCls + '">' + esc(r.label) + '</span>' +
+      '</div>' +
+    '</div>' +
+    (stats.length ? '<div class="hint" style="margin-top:8px">' + esc(stats.join(' · ')) + '</div>' : '') +
+    '<ul class="mreasons" style="margin-top:8px">' +
+      r.reasons.map(x => '<li><span class="rdot ' + (x.tone === 'on' ? 'up' : x.tone === 'off' ? 'down' : 'flat') + '"></span><span>' + esc(x.text) + '</span></li>').join('') +
+    '</ul>' +
+    '<div class="hint" style="margin-top:8px">' + esc(note) + '</div>';
 }
 
 function renderChips(){
@@ -918,9 +1103,13 @@ function cardHtml(c){
       '<span class="sig ' + sig.cls + '">' + esc(sig.label) + '</span>' +
     '</div>' +
     '<div class="mscore-row">' +
-      '<span class="mscore-lbl">امتیاز</span>' +
+      '<span class="mscore-lbl">امتیاز نهایی</span>' +
       '<div class="mbar"><i class="' + sig.cls + '" style="width:' + scoreW + '%"></i></div>' +
       '<b class="mscore-num num">' + toFa(c.score) + '</b>' +
+    '</div>' +
+    '<div class="split-scores">' +
+      '<span>تکنیکال <b class="num">' + toFa(c.techScore == null ? '—' : c.techScore) + '</b></span>' +
+      '<span>فوندومنتال <b class="num">' + toFa(c.fundScore == null ? '—' : c.fundScore) + '</b></span>' +
     '</div>' +
     '<div class="mstats">' +
       '<div><span>قیمت</span><b class="num" dir="ltr">' + fmtPrice(c.price) + '</b></div>' +
@@ -1169,9 +1358,13 @@ function renderDetail(){
       '<span class="sig ' + sig.cls + '">' + esc(sig.label) + '</span>' +
     '</div>' +
     '<div class="mscore-row" style="margin-top:10px">' +
-      '<span class="mscore-lbl">امتیاز</span>' +
+      '<span class="mscore-lbl">امتیاز نهایی</span>' +
       '<div class="mbar"><i class="' + sig.cls + '" style="width:' + scoreW + '%"></i></div>' +
       '<b class="mscore-num num">' + toFa(c.score) + '</b>' +
+    '</div>' +
+    '<div class="split-scores">' +
+      '<span>تکنیکال <b class="num">' + toFa(c.techScore == null ? '—' : c.techScore) + '</b></span>' +
+      '<span>فوندومنتال <b class="num">' + toFa(c.fundScore == null ? '—' : c.fundScore) + '</b></span>' +
     '</div>' +
     '<div class="mstats">' +
       '<div><span>قیمت</span><b class="num" dir="ltr">' + fmtPrice(c.price) + '</b></div>' +
