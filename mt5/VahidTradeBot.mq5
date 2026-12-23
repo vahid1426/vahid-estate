@@ -25,6 +25,7 @@ input bool     InpUseChartSymbol      = true;      // نماد چارت هم ب�
 input int      InpMagic               = 1426;      // Magic number
 input int      InpSlippagePoints      = 20;        // لغزش مجاز (point)
 input bool     InpDryRun              = false;     // آزمون خشک (سفارش واقعی ثبت نشود)
+input bool     InpShowPanel           = true;      // پنل و دکمه‌ها روی چارت
 
 input group "سشن نیویورک (به وقت سرور متاتریدر)"
 input bool     InpUseSession          = true;      // فقط در سشن نیویورک ترید شود
@@ -1551,7 +1552,8 @@ int OnInit()
    PrintFormat("VahidBot %s راه افتاد · %d نماد · سشن نیویورک %s–%s (به وقت سرور) · %s · توقف اضطراری: %s",
                BOT_VERSION, gSymbolCount, gSessStart, gSessEnd,
                InpDryRun ? "آزمون خشک" : "واقعی", gEmergencyStop ? "روشن" : "خاموش");
-   PrintFormat("هدف روزانه: " + InpDailyTargetPct + "٪ موجودی ابتدای روز (یا " + InpAvgBoostPct + "٪ بالاتر از میانگین ۷ روز) · ریسک پایه " + InpRiskPct + "٪ · جبران تا " + InpRecoveryMaxMult + "×");
+   PrintFormat("هدف روزانه: %s٪ موجودی ابتدای روز (یا %s٪ بالاتر از میانگین ۷ روز) · ریسک پایه %s٪ · جبران تا %s×",
+               Fa1(InpDailyTargetPct), Fa1(InpAvgBoostPct), Fa1(InpRiskPct), Fa1(InpRecoveryMaxMult));
 
    if(InpSelfTest) SelfTest();
    return(INIT_SUCCEEDED);
