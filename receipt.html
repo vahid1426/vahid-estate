@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>رسید دریافت وجه | املاک وحید</title>
+<style>
+  @page { size: A4 portrait; margin: 0; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#eef1f5; color:#17243a; font-family:Tahoma, Arial, sans-serif; }
+  .toolbar { max-width:900px; margin:22px auto 14px; padding:16px; background:#fff; border:1px solid #dce2ea; border-radius:14px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; }
+  .toolbar strong { color:#142746; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; }
+  button { border:0; border-radius:8px; padding:11px 18px; font: bold 13px Tahoma; cursor:pointer; }
+  .print { background:#17345c; color:#fff; }
+  .clear { background:#e9edf3; color:#26364d; }
+  .hint { max-width:900px; margin:0 auto 12px; padding:0 16px; color:#59677a; font-size:12px; line-height:1.9; }
+  .paper { width:210mm; min-height:297mm; margin:0 auto 30px; background:#fff; box-shadow:0 4px 24px #17243a1c; padding:0; position:relative; overflow:hidden; }
+
+  /* رسید = یک‌چهارم کاغذ A4 (۱۴۸٫۵ × ۱۰۵ میلی‌متر) */
+  .receipt { width:148.5mm; height:105mm; padding:3.5mm; position:absolute; top:0; right:0; overflow:hidden; background:#fff; border:0.4mm solid #b99755; }
+  .inner { height:100%; border:0.25mm solid #d9c69e; padding:2.4mm 3.2mm; position:relative; display:flex; flex-direction:column; overflow:hidden; }
+  .topline { display:flex; align-items:center; justify-content:space-between; gap:4mm; border-bottom:0.35mm solid #b99755; padding-bottom:1mm; }
+  .brand { font-size:14.5pt; font-weight:900; color:#17345c; letter-spacing:-.4px; line-height:1.1; white-space:nowrap; }
+  .subtitle { font-size:7pt; color:#9b783d; margin-top:.3mm; line-height:1.3; white-space:nowrap; }
+  .title { background:#17345c; color:#fff; border-radius:3px; padding:1.4mm 3.4mm; font-size:11.5pt; font-weight:bold; text-align:center; white-space:nowrap; }
+  .meta { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:0 3mm; font-size:8.5pt; margin:1mm 0 .3mm; color:#26364d; line-height:1.5; }
+  .field { display:flex; align-items:baseline; gap:1.4mm; min-width:0; font-size:9pt; margin:.8mm 0; }
+  .field label { white-space:nowrap; color:#34445b; }
+  .line { border-bottom:.25mm dotted #66758a; min-width:10mm; flex:1; min-height:4.4mm; padding:0 .8mm; outline:none; color:#142746; font-size:9pt; line-height:1.3; }
+  input.line { border:none; border-bottom:.25mm dotted #66758a; background:transparent; width:100%; height:4.8mm; font-family:inherit; }
+  .words { font-weight:700; color:#17345c; line-height:1.35; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .words.empty { color:#a7b2bf; font-weight:400; }
+  .amount { display:flex; align-items:center; gap:1.8mm; background:#f6f2e9; border:0.25mm solid #d9c69e; padding:1.2mm 1.8mm; border-radius:2px; margin:1mm 0; }
+  .amount label { font-size:9pt; font-weight:bold; color:#17345c; white-space:nowrap; }
+  .amount .line { font-weight:bold; font-size:11pt; height:5.2mm; min-height:5.2mm; }
+  .validity { display:flex; flex-direction:column; gap:1mm; margin:.8mm 0; }
+  .validity .field { margin:0; }
+  .expiry { font-weight:700; color:#17345c; white-space:nowrap; }
+  .vchips { display:flex; gap:1.4mm; }
+  .vchips button { border:.25mm solid #cfd6df; background:#f6f8fb; color:#34445b; border-radius:1.4mm; padding:.7mm 2.2mm; font:bold 7.5pt Tahoma; cursor:pointer; line-height:1.4; }
+  .vchips button.on { background:#17345c; border-color:#17345c; color:#fff; }
+  .note { font-size:6.5pt; color:#58677a; line-height:1.5; margin-top:1mm; }
+  .signatures { display:flex; gap:5mm; margin-top:1.5mm; flex:1 1 auto; min-height:12mm; }
+  .sign { flex:1; display:flex; flex-direction:column; justify-content:flex-end; gap:1mm; min-width:0; }
+  .sign .box { flex:1 1 auto; min-height:8mm; border:.25mm dashed #cfae6a; border-radius:1.5mm; background:#fffdf8; }
+  .sign span { font-size:8pt; color:#34445b; text-align:center; line-height:1.3; }
+  .serial { font-size:8.5pt; color:#34445b; }
+  [contenteditable="true"]:focus { outline:1px dashed #b99755; background:#fffdf7; }
+  .watermark { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none; opacity:.045; font-size:62px; font-weight:900; letter-spacing:1px; color:#6b86a8; transform:rotate(-25deg); }
+  @media screen {
+    .paper { padding:0; }
+    .receipt { outline:1px dashed #b8c2cf; }
+  }
+  @media print {
+    html, body { width:210mm; height:297mm; margin:0 !important; padding:0 !important; background:#fff; }
+    .toolbar, .hint, .vchips { display:none !important; }
+    .paper { width:210mm; height:297mm; min-height:297mm; margin:0; box-shadow:none; overflow:hidden; }
+    .receipt { position:absolute; top:0; right:0; width:148.5mm; height:105mm; break-inside:avoid; }
+    * { -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; }
+  }
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <div><strong>املاک وحید</strong><div style="font-size:12px;color:#66758a;margin-top:5px">فرم قابل ویرایش رسید دریافت وجه</div></div>
+    <div class="actions">
+      <button class="clear" onclick="resetForm()">پاک کردن اطلاعات</button>
+      <button class="print" onclick="window.print()">چاپ همین رسید</button>
+    </div>
+  </div>
+  <div class="hint">شمارهٔ رسید تصادفی و هشت‌رقمی است و بعد از چاپ، رسید بعدی شمارهٔ تصادفی جدید می‌گیرد. اعتبار رسید را از بین «۱ روز، ۱ هفته، ۲ هفته، ۳ هفته، ۱ ماه» انتخاب کنید تا تاریخ و ساعت انقضا خودکار حساب شود. مبلغ را فقط به عدد وارد کنید؛ جداکنندهٔ سه‌رقمی و «مبلغ به حروف» خودکار نوشته می‌شود. تاریخ و ساعت به‌صورت خودکار به شمسی پر می‌شود. اندازهٔ رسید یک‌چهارم کاغذ A4 (۱۴۸٫۵ × ۱۰۵ میلی‌متر) است و در گوشهٔ بالا-راست برگه چاپ می‌شود؛ سه‌چهارم دیگر صفحه خالی می‌ماند.</div>
+
+  <main class="paper">
+    <section class="receipt" id="receipt">
+      <div class="inner">
+        <div class="watermark">املاک وحید</div>
+        <div class="topline">
+          <div>
+            <div class="brand">املاک وحید</div>
+            <div class="subtitle">صداقت در معامله، اطمینان در انتخاب</div>
+          </div>
+          <div class="title">رسید دریافت وجه</div>
+        </div>
+        <div class="meta">
+          <div class="serial">شماره رسید: <span id="serialNo">—</span></div>
+          <div>تاریخ: <span id="autoDate">—</span></div>
+        </div>
+        <div class="field"><label>اینجانب:</label><div class="line" contenteditable="true"></div><label>فرزند:</label><div class="line" contenteditable="true" style="max-width:30mm;flex:0 1 30mm"></div></div>
+        <div class="field"><label>مبلغ به حروف:</label><div class="line words empty" id="amountWords">—</div></div>
+        <div class="amount"><label>مبلغ به عدد (ریال):</label><input class="line" id="amountNum" type="text" inputmode="numeric" autocomplete="off" placeholder="مثلاً ۵۰٬۰۰۰٬۰۰۰"></div>
+        <div class="field"><label>بابت / موضوع پرداخت:</label><div class="line" contenteditable="true"></div></div>
+        <div class="field"><label>مربوط به ملک / پرونده:</label><div class="line" contenteditable="true"></div></div>
+        <div class="validity">
+          <div class="field"><label>اعتبار رسید تا تاریخ:</label><div class="line expiry" id="expiryText">—</div></div>
+          <div class="vchips" id="validityChips" role="group" aria-label="مدت اعتبار رسید"></div>
+        </div>
+        <div class="note">این رسید صرفاً بابت دریافت مبلغ فوق صادر شده و اعتبار آن تا تاریخ و ساعت درج‌شده در بالا است. پس از انجام معامله این رسید باطل می‌گردد. هرگونه توضیح یا شرط تکمیلی باید به‌صورت کتبی درج و امضا شود.</div>
+        <div class="signatures">
+          <div class="sign"><div class="box"></div><span>امضای گیرندهٔ مبلغ</span></div>
+          <div class="sign"><div class="box"></div><span>مهر و امضای املاک وحید</span></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+<script>
+'use strict';
+
+/* ---------- ارقام فارسی / انگلیسی ---------- */
+const FA_D = '۰۱۲۳۴۵۶۷۸۹';
+const AR_D = '٠١٢٣٤٥٦٧٨٩';
+const SEP = '٬';
+
+function toEn(v){
+  return String(v == null ? '' : v)
+    .replace(/[۰-۹]/g, d => FA_D.indexOf(d))
+    .replace(/[٠-٩]/g, d => AR_D.indexOf(d));
+}
+function toFa(v){
+  return String(v == null ? '' : v).replace(/[0-9]/g, d => FA_D[+d]);
+}
+function groupFa(digits){
+  if(!digits) return '';
+  let s = digits.replace(/^0+(?=\d)/, '');
+  const parts = [];
+  while(s.length > 3){ parts.unshift(s.slice(-3)); s = s.slice(0, -3); }
+  parts.unshift(s);
+  return toFa(parts.join(SEP));
+}
+
+/* ---------- تبدیل عدد به حروف ---------- */
+const W1 = ['','یک','دو','سه','چهار','پنج','شش','هفت','هشت','نه'];
+const W10 = ['','یک','دو','سه','چهار','پنج','شش','هفت','هشت','نه','ده','یازده','دوازده','سیزده','چهارده','پانزده','شانزده','هفده','هجده','نوزده'];
+const W100 = ['','صد','دویست','سیصد','چهارصد','پانصد','ششصد','هفتصد','هشتصد','نهصد'];
+const W_TEN = ['','','بیست','سی','چهل','پنجاه','شصت','هفتاد','هشتاد','نود'];
+const W_SCALE = ['','هزار','میلیون','میلیارد','هزار میلیارد','تریلیون','هزار تریلیون'];
+
+function threeToWords(n){
+  const out = [];
+  const h = Math.floor(n / 100), r = n % 100;
+  if(h) out.push(W100[h]);
+  if(r){
+    if(r < 20) out.push(W10[r]);
+    else {
+      const t = Math.floor(r / 10), o = r % 10;
+      out.push(W_TEN[t] + (o ? ' و ' + W1[o] : ''));
+    }
+  }
+  return out.join(' و ');
+}
+function numToWords(n){
+  n = Math.floor(Math.abs(n));
+  if(!n) return 'صفر';
+  const g = [];
+  while(n > 0){ g.push(n % 1000); n = Math.floor(n / 1000); }
+  const out = [];
+  for(let i = g.length - 1; i >= 0; i--){
+    if(!g[i]) continue;
+    const sc = W_SCALE[i] || '';
+    out.push(threeToWords(g[i]) + (sc ? ' ' + sc : ''));
+  }
+  return out.join(' و ');
+}
+
+/* ---------- تاریخ و ساعت شمسی ---------- */
+const J_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
+const J_WEEK = ['یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه','شنبه'];
+function g2j(gy, gm, gd){
+  const g_d_m = [0,31,59,90,120,151,181,212,243,273,304,334];
+  const gy2 = (gm > 2) ? (gy + 1) : gy;
+  let days = 355666 + (365 * gy) + Math.floor((gy2 + 3) / 4) - Math.floor((gy2 + 99) / 100) +
+             Math.floor((gy2 + 399) / 400) + gd + g_d_m[gm - 1];
+  let jy = -1595 + (33 * Math.floor(days / 12053));
+  days %= 12053;
+  jy += 4 * Math.floor(days / 1461);
+  days %= 1461;
+  if(days > 365){ jy += Math.floor((days - 1) / 365); days = (days - 1) % 365; }
+  let jm, jd;
+  if(days < 186){ jm = 1 + Math.floor(days / 31); jd = 1 + (days % 31); }
+  else { jm = 7 + Math.floor((days - 186) / 30); jd = 1 + ((days - 186) % 30); }
+  return [jy, jm, jd];
+}
+function clockFa(d){
+  return toFa(String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'));
+}
+function fmtJalali(d){
+  const [jy, jm, jd] = g2j(d.getFullYear(), d.getMonth() + 1, d.getDate());
+  return J_WEEK[d.getDay()] + ' ' + toFa(jd) + ' ' + J_MONTHS[jm - 1] + ' ' + toFa(jy) +
+         ' — ساعت ' + clockFa(d);
+}
+function j2g(jy, jm, jd){
+  const jy2 = jy + 1595;
+  let days = -355668 + (365 * jy2) + (Math.floor(jy2 / 33) * 8) + Math.floor(((jy2 % 33) + 3) / 4) + jd;
+  if(jm < 7) days += (jm - 1) * 31;
+  else days += ((jm - 7) * 30) + 186;
+  let gy = 400 * Math.floor(days / 146097);
+  days %= 146097;
+  if(days > 36524){
+    gy += 100 * Math.floor((--days) / 36524);
+    days %= 36524;
+    if(days >= 365) days++;
+  }
+  gy += 4 * Math.floor(days / 1461);
+  days %= 1461;
+  if(days > 365){
+    gy += Math.floor((days - 1) / 365);
+    days = (days - 1) % 365;
+  }
+  let gd = days + 1;
+  const leap = (gy % 4 === 0 && gy % 100 !== 0) || gy % 400 === 0;
+  const sal = [0,31,leap ? 29 : 28,31,30,31,30,31,31,30,31,30,31];
+  let gm = 1;
+  for(; gm <= 12; gm++){ if(gd <= sal[gm]) break; gd -= sal[gm]; }
+  return [gy, gm, gd];
+}
+
+/* ---------- اعتبار رسید ---------- */
+const VALIDITY = [
+  { k:'1d', label:'۱ روز',   days:1 },
+  { k:'1w', label:'۱ هفته',  days:7 },
+  { k:'2w', label:'۲ هفته',  days:14 },
+  { k:'3w', label:'۳ هفته',  days:21 },
+  { k:'1m', label:'۱ ماه',   months:1 }
+];
+let validityKey = '1w';
+function expiryDate(){
+  const now = new Date();
+  const opt = VALIDITY.find(v => v.k === validityKey) || VALIDITY[1];
+  if(opt.months){
+    const [jy, jm, jd] = g2j(now.getFullYear(), now.getMonth() + 1, now.getDate());
+    let y = jy, m = jm + opt.months;
+    if(m > 12){ y += Math.floor((m - 1) / 12); m = ((m - 1) % 12) + 1; }
+    const len = m <= 6 ? 31 : (m <= 11 ? 30 : 29);
+    const [gy, gm, gd] = j2g(y, m, Math.min(jd, len));
+    return new Date(gy, gm - 1, gd, now.getHours(), now.getMinutes());
+  }
+  return new Date(now.getTime() + opt.days * 86400000);
+}
+function renderValidity(){
+  const el = document.getElementById('expiryText');
+  if(el) el.textContent = fmtJalali(expiryDate());
+  document.querySelectorAll('#validityChips button').forEach(b =>
+    b.classList.toggle('on', b.dataset.v === validityKey));
+}
+function initValidity(){
+  const box = document.getElementById('validityChips');
+  box.innerHTML = VALIDITY.map(v => `<button type="button" data-v="${v.k}">${v.label}</button>`).join('');
+  box.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    validityKey = b.dataset.v;
+    renderValidity();
+  }));
+}
+function updateClock(){
+  const now = new Date();
+  const el = document.getElementById('autoDate');
+  if(el) el.textContent = fmtJalali(now);
+  renderValidity();
+}
+
+/* ---------- شماره رسید تصادفی ---------- */
+const SERIAL_KEY = 'vahid-receipt-serial';
+const SERIAL_DIGITS = 8;
+function saveSerialState(s){
+  try{ localStorage.setItem(SERIAL_KEY, JSON.stringify(s)); }catch(e){}
+}
+function randomSerial(prev){
+  let s;
+  do{
+    s = String(1 + Math.floor(Math.random() * 9));
+    for(let i = 1; i < SERIAL_DIGITS; i++) s += String(Math.floor(Math.random() * 10));
+  } while(s === prev);
+  return s;
+}
+function loadSerialState(){
+  let s = null;
+  try{ s = JSON.parse(localStorage.getItem(SERIAL_KEY) || 'null'); }catch(e){}
+  if(!s || typeof s !== 'object' || !/^\d{4,}$/.test(String(s.number || ''))){
+    s = { number: randomSerial(''), used: false };
+    saveSerialState(s);
+  }
+  return { number: String(s.number), used: !!s.used };
+}
+let serial = loadSerialState();
+function renderSerial(){
+  const el = document.getElementById('serialNo');
+  if(el) el.textContent = toFa(serial.number);
+}
+function newSerial(){
+  serial.number = randomSerial(serial.number);
+  serial.used = false;
+  saveSerialState(serial);
+  renderSerial();
+}
+window.addEventListener('afterprint', () => {
+  serial.used = true;
+  saveSerialState(serial);
+});
+
+/* ---------- مبلغ ---------- */
+const amountInput = document.getElementById('amountNum');
+const amountWords = document.getElementById('amountWords');
+
+function renderWords(digits){
+  if(!digits){
+    amountWords.textContent = '—';
+    amountWords.classList.add('empty');
+    return;
+  }
+  const n = Number(digits);
+  if(!isFinite(n)){
+    amountWords.textContent = '—';
+    amountWords.classList.add('empty');
+    return;
+  }
+  amountWords.classList.remove('empty');
+  amountWords.textContent = numToWords(n) + ' ریال';
+}
+
+function updateAmount(){
+  const raw = amountInput.value;
+  const pos = amountInput.selectionStart == null ? raw.length : amountInput.selectionStart;
+  const digitsBefore = toEn(raw.slice(0, pos)).replace(/[^0-9]/g, '').length;
+  const digits = toEn(raw).replace(/[^0-9]/g, '').slice(0, 15);
+  const formatted = groupFa(digits);
+  amountInput.value = formatted;
+  if(document.activeElement === amountInput){
+    let idx = 0, seen = 0;
+    while(idx < formatted.length && seen < digitsBefore){
+      if(/[۰-۹]/.test(formatted[idx])) seen++;
+      idx++;
+    }
+    try{ amountInput.setSelectionRange(idx, idx); }catch(e){}
+  }
+  renderWords(digits);
+}
+amountInput.addEventListener('input', updateAmount);
+
+/* ---------- پاک کردن ---------- */
+function resetForm(){
+  if(!confirm('تمام اطلاعات واردشده پاک شود؟')) return;
+  document.querySelectorAll('[contenteditable="true"]').forEach(el => { el.textContent = ''; });
+  amountInput.value = '';
+  renderWords('');
+  newSerial();
+  updateClock();
+}
+
+/* ---------- شروع ---------- */
+initValidity();
+if(serial.used) newSerial();
+updateClock();
+setInterval(updateClock, 30000);
+renderSerial();
+renderWords('');
+</script>
+</body>
+</html>

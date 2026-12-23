@@ -521,6 +521,9 @@
           <div class="wave" id="waveBars" aria-hidden="true"></div>
           <div class="mic-status" id="micStatus">برای شروع ضبط لمس کنید</div>
           <div class="mic-timer" id="micTimer"></div>
+          <div class="hint" style="margin-top:8px;text-align:center;max-width:330px;line-height:1.9">
+            اگر خطای میکروفون داد: در تنظیمات آیفون، Dictation و Siri روشن باشد و در منوی «aA» سافاری اجازهٔ Microphone روی Allow؛ «تنظیمات ← آزمایش میکروفون» جزئیات را نشان می‌دهد.
+          </div>
         </div>
 
         <div class="transcript empty" id="transcriptBox">متن گفتار اینجا نوشته می‌شود…</div>
@@ -1781,6 +1784,9 @@ function openSettings(){
     <button class="btn ghost wide" id="sSelf" style="margin-top:10px">
       ${ic('down')} ذخیرهٔ فایل HTML این برنامه (برای سافاری / پشتیبان)
     </button>
+    <button class="btn ghost wide" id="sMicTest" style="margin-top:8px">
+      ${ic('phone')} آزمایش میکروفون و تشخیص گفتار
+    </button>
     <input type="file" id="sFile" accept=".json,application/json" hidden>
     <p class="hint" style="margin-top:14px;line-height:2">
       داده‌ها روی همین دستگاه ذخیره می‌شوند. برای اطمینان، هفته‌ای یک‌بار «خروجی JSON» بگیرید و فایل را در «فایل‌های آیفون» نگه دارید.
@@ -1798,6 +1804,7 @@ function openSettings(){
   body.querySelector('#sCsv').addEventListener('click', exportCsv);
   body.querySelector('#sImport').addEventListener('click', () => body.querySelector('#sFile').click());
   body.querySelector('#sSelf').addEventListener('click', exportSelf);
+  body.querySelector('#sMicTest').addEventListener('click', micTest);
   body.querySelector('#sFile').addEventListener('change', e => {
     const file = e.target.files && e.target.files[0];
     if(!file) return;
@@ -2255,8 +2262,10 @@ function applyExtraction(raw){
 
 /* ---------- mic ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const REC_LANGS = ['fa-IR','fa','en-US'];
 let recog = null, isRecording = false, finalText = '', recTimer = null, recStart = 0;
-let wantRec = false, autoRestarts = 0;
+let wantRec = false, autoRestarts = 0, langIdx = 0, triedPerm = false, retryTimer = null;
+let micLastErr = '';
 
 function initWave(){
   const wrap = $('waveBars');
@@ -2294,24 +2303,91 @@ function setMicUI(on){
   $('micIcon').innerHTML = on
     ? '<rect x="7" y="7" width="10" height="10" rx="2"/>'
     : '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0"/><path d="M12 18v4"/>';
+  $('micStatus').style.color = '';
   $('micStatus').textContent = on ? 'در حال شنیدن… برای پایان دوباره لمس کنید' : 'برای شروع ضبط لمس کنید';
   animateWave(on);
   if(on) startRecTimer(); else stopRecTimer();
 }
+
+/* explains each Safari speech error in plain Persian */
+function micErrText(code){
+  const map = {
+    'not-allowed': 'سافاری اجازهٔ میکروفون این سایت را نداده. روی دکمهٔ «aA» کنار نوار آدرس بزنید → Website Settings → Microphone → Allow، بعد صفحه را ببندید و از نو باز کنید.',
+    'service-not-allowed': 'سرویس تشخیص گفتار در دسترس نیست: در Settings → General → Keyboard گزینهٔ Enable Dictation باید روشن باشد و Siri هم روشن باشد. در حالت Private سافاری کار نمی‌کند.',
+    'audio-capture': 'میکروفون در اختیار برنامهٔ دیگری است یا آماده نیست. برنامه‌های دیگر را ببندید و دوباره بزنید.',
+    'network': 'تشخیص گفتار به اینترنت نیاز دارد. اتصال اینترنت را چک کنید.',
+    'language-not-supported': 'زبان تشخیص گفتار در این گوشی پشتیبانی نشد.',
+    'aborted': 'ضبط قطع شد.',
+    'bad-grammar': 'خطا در تشخیص گفتار.'
+  };
+  return map[code] || ('خطا در ضبط: ' + code);
+}
+function micFail(code){
+  micLastErr = code || 'unknown';
+  wantRec = false;
+  clearTimeout(retryTimer);
+  setMicUI(false);
+  const msg = micErrText(micLastErr);
+  $('micStatus').textContent = msg;
+  $('micStatus').style.color = 'var(--bad)';
+  toast(msg, { duration: 6500 });
+}
+function queueStart(delay){
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(() => {
+    if(!wantRec || !recog) return;
+    try{ recog.lang = REC_LANGS[langIdx] || 'fa-IR'; recog.start(); }
+    catch(e){ /* onend/onerror will report */ }
+  }, delay || 350);
+}
+function micPermState(){
+  return new Promise(resolve => {
+    try{
+      if(navigator.permissions && navigator.permissions.query){
+        navigator.permissions.query({ name:'microphone' })
+          .then(st => resolve(st.state))
+          .catch(() => resolve('unknown'));
+        return;
+      }
+    }catch(e){ /* ignore */ }
+    resolve('unknown');
+  });
+}
+/* asks the phone for microphone access (shows the system prompt) */
+function micAskPermission(){
+  return new Promise(resolve => {
+    try{
+      if(navigator.mediaDevices && navigator.mediaDevices.getUserMedia){
+        navigator.mediaDevices.getUserMedia({ audio:true }).then(stream => {
+          stream.getTracks().forEach(t => t.stop());
+          resolve(true);
+        }).catch(() => resolve(false));
+        return;
+      }
+    }catch(e){ /* ignore */ }
+    resolve(false);
+  });
+}
+
 function startRecording(){
-  if(!recog) return;
+  if(!recog || wantRec) return;
   finalText = '';
   autoRestarts = 0;
   wantRec = true;
+  micLastErr = '';
+  $('micStatus').style.color = '';
+  $('micStatus').textContent = 'در حال آماده‌سازی میکروفون…';
   const tb = $('transcriptBox');
   tb.classList.remove('empty');
   tb.textContent = '';
   $('reviewPanel').hidden = true;
-  try{ recog.start(); }catch(e){ /* ignore double-start */ }
+  try{ recog.lang = REC_LANGS[langIdx] || 'fa-IR'; recog.start(); }
+  catch(e){ queueStart(250); }
 }
 function stopRecording(){
   if(!recog) return;
   wantRec = false;
+  clearTimeout(retryTimer);
   try{ recog.stop(); }catch(e){ /* ignore */ }
 }
 
@@ -2324,12 +2400,14 @@ function initMic(){
     return;
   }
   recog = new SR();
-  recog.lang = 'fa-IR';
   recog.continuous = true;
   recog.interimResults = true;
   recog.maxAlternatives = 1;
 
-  recog.onstart = () => setMicUI(true);
+  recog.onstart = () => {
+    micLastErr = '';
+    setMicUI(true);
+  };
   recog.onresult = ev => {
     let interim = '';
     for(let i = ev.resultIndex; i < ev.results.length; i++){
@@ -2341,30 +2419,125 @@ function initMic(){
     tb.innerHTML = esc(finalText) + '<span class="interim">' + esc(interim) + '</span>';
   };
   recog.onerror = ev => {
-    if(ev.error === 'no-speech') return;
-    if(ev.error === 'not-allowed' || ev.error === 'service-not-allowed'){
-      toast('اجازهٔ میکروفون داده نشد؛ از تنظیمات مرورگر اجازه دهید');
-    } else {
-      toast('خطا در ضبط: ' + ev.error);
+    const err = ev.error || 'unknown';
+    if(err === 'no-speech'){
+      $('micStatus').textContent = 'صدایی نشنیدم؛ واضح‌تر صحبت کنید…';
+      return;
     }
+    if(err === 'aborted' && !wantRec) return;
+    // try another speech language before giving up
+    if(err === 'language-not-supported' && langIdx < REC_LANGS.length - 1){
+      langIdx++;
+      autoRestarts++;
+      queueStart(200);
+      return;
+    }
+    // permission may have just been granted: ask the phone and retry once
+    if((err === 'not-allowed' || err === 'audio-capture') && !triedPerm){
+      triedPerm = true;
+      $('micStatus').textContent = 'اجازهٔ میکروفون را بدهید…';
+      micAskPermission().then(ok => {
+        if(ok && wantRec){
+          autoRestarts++;
+          queueStart(350);
+        } else {
+          micFail('not-allowed');
+        }
+      });
+      return;
+    }
+    if(err === 'network' && autoRestarts < 3){
+      autoRestarts++;
+      queueStart(1200);
+      return;
+    }
+    micFail(err);
   };
   recog.onend = () => {
     // Safari / iOS ends the session after a while: keep listening if the
-    // user has not stopped, so long dictations are not cut in half
-    if(wantRec && autoRestarts < 6 && finalText.trim().length > 0){
+    // user has not stopped, so a long dictation is not cut in half
+    if(wantRec && autoRestarts < 8 && finalText.trim().length > 0){
       autoRestarts++;
-      try{ recog.start(); return; }catch(e){ /* fall through */ }
+      queueStart(150);
+      return;
     }
-    wantRec = false;
+    if(wantRec){
+      wantRec = false;
+      if(!micLastErr && !finalText.trim()){
+        $('micStatus').textContent = 'چیزی شنیده نشد؛ دوباره امتحان کنید';
+      }
+    }
     setMicUI(false);
     const text = finalText.trim();
     if(text){
       openReviewFromText(text);
     }
   };
-  $('micOrb').addEventListener('click', () => {
-    if(isRecording) stopRecording(); else startRecording();
+  $('micOrb').addEventListener('click', async () => {
+    if(isRecording || wantRec){ stopRecording(); return; }
+    // make sure the site really has microphone permission before starting
+    const st = await micPermState();
+    if(st === 'denied'){ micFail('not-allowed'); return; }
+    if(st !== 'granted'){
+      $('micStatus').style.color = '';
+      $('micStatus').textContent = 'در حال گرفتن اجازهٔ میکروفون…';
+      const ok = await micAskPermission();
+      if(!ok){ micFail('not-allowed'); return; }
+    }
+    triedPerm = true;
+    startRecording();
   });
+}
+
+/* one-tap microphone + speech test, shown in a sheet */
+async function micTest(){
+  const lines = [];
+  lines.push('اتصال امن (https): ' + (window.isSecureContext ? 'بله ✓' : 'خیر ✗'));
+  lines.push('SpeechRecognition: ' + (SR ? 'موجود ✓' : 'نیست ✗'));
+  let perm = 'نامعلوم';
+  try{
+    if(navigator.permissions && navigator.permissions.query){
+      perm = (await navigator.permissions.query({ name:'microphone' })).state;
+    }
+  }catch(e){ perm = 'خطا: ' + (e && e.name || e); }
+  lines.push('اجازهٔ میکروفون در مرورگر: ' + perm);
+  const gum = await new Promise(resolve => {
+    try{
+      if(!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)){ resolve('پشتیبانی نمی‌شود'); return; }
+      navigator.mediaDevices.getUserMedia({ audio:true }).then(stream => {
+        stream.getTracks().forEach(t => t.stop());
+        resolve('باز شد ✓ (میکروفون سالم است)');
+      }).catch(e => resolve('خطا: ' + (e && e.name || e) + (e && e.message ? ' — ' + e.message : '')));
+    }catch(e){ resolve('خطا: ' + e); }
+  });
+  lines.push('آزمون میکروفون (getUserMedia): ' + gum);
+  let recRes = 'امتحان نشد';
+  if(SR){
+    recRes = await new Promise(resolve => {
+      let r = null, got = '', done = false;
+      const finish = s => { if(!done){ done = true; resolve(s); } };
+      try{ r = new SR(); }catch(e){ finish('ساخت ناموفق: ' + (e && e.name || e)); return; }
+      r.lang = REC_LANGS[langIdx] || 'fa-IR';
+      r.continuous = false;
+      r.interimResults = true;
+      r.onresult = ev => {
+        for(let i = ev.resultIndex; i < ev.results.length; i++) got += ev.results[i][0].transcript;
+      };
+      r.onerror = ev => finish('خطای «' + (ev.error || 'unknown') + '» — ' + micErrText(ev.error));
+      r.onend = () => finish(got ? ('شنیده شد: ' + got) : 'بدون صدا (اگر میلی نشد، طبیعی است)');
+      setTimeout(() => { try{ r.stop(); }catch(e){ /* ignore */ } }, 5000);
+      try{ r.start(); }
+      catch(e){ finish('شروع ناموفق: ' + (e && e.name || e)); }
+    });
+  }
+  lines.push('آزمون تشخیص گفتار (' + (REC_LANGS[langIdx] || 'fa-IR') + '): ' + recRes);
+
+  openSheet('آزمایش میکروفون و تشخیص گفتار',
+    lines.map(l => '<div style="padding:8px 0;border-bottom:1px dashed var(--line2);font-size:12.5px;font-weight:700;line-height:1.9">' + esc(l) + '</div>').join('') +
+    '<p class="hint" style="margin-top:12px;line-height:2">اگر SpeechRecognition موجود است ولی «service-not-allowed» می‌دهد، معمولاً Dictation یا Siri در تنظیمات آیفون خاموش است. اگر getUserMedia خطای «NotAllowedError» می‌دهد، اجازهٔ میکروفون این سایت در منوی «aA» سافاری روی Allow نیست. در هر صورت دکمهٔ «تایپ یا دیکتهٔ صفحه‌کلید» همیشه کار می‌کند.</p>' +
+    '<div class="row gap wrap" style="margin-top:12px"><button class="btn brand" id="micTestAgain">آزمایش دوباره</button><button class="btn ghost" id="micTestClose">بستن</button></div>');
+  $('micTestAgain').addEventListener('click', micTest);
+  $('micTestClose').addEventListener('click', closeSheet);
 }
 
 function openReviewFromText(rawText){
