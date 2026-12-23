@@ -1,56 +1,77 @@
 //+------------------------------------------------------------------+
 //|                                               VahidTradeBot.mq5  |
-//|     پلتفرم معامله — بات متاتریدر ۵ با توجه به اسپرد بروکر          |
-//|     https://vahid1426.github.io/vahid-estate/trade.html             |
+//|   پلتفرم معامله — بات متاتریدر ۵ (نسخهٔ ۱.۱۰)                       |
+//|   سشن نیویورک · هدف سود روزانه با جبران ضرر · میانگین سود صعودی      |
 //+------------------------------------------------------------------+
 #property copyright "Vahid"
 #property link      "https://vahid1426.github.io/vahid-estate/trade.html"
-#property version   "1.00"
-#property description "بات معامله متاتریدر ۵: بررسی روزانهٔ نمادها، سیگنال با درصد اطمینان از EMA/RSI/MACD/حجم، بررسی اسپرد لحظه‌ای، سفارش limit با حد ضرر و هدف، گزارش روزانه به فایل و ایمیل."
+#property version   "1.10"
+#property description "بات معامله متاتریدر ۵: سشن نیویورک، هدف سود روزانه با جبران ضرر، میانگین سود روزانهٔ صعودی، سفارش limit با اسپردسنجی، گزارش پایان سشن به ایمیل."
+
+enum ENUM_SYMBOL_MODE
+{
+   SYM_MODE_MARKET_WATCH = 0,   // همهٔ نمادهای Market Watch
+   SYM_MODE_MANUAL       = 1    // فهرست دستی نمادها
+};
 
 //+------------------------------------------------------------------+
 //| ورودی‌ها                                                          |
 //+------------------------------------------------------------------+
 input group "عمومی"
-input string   InpSymbols            = "BTCUSD,ETHUSD,XAUUSD,EURUSD,GBPUSD"; // فهرست نمادها (با کاما جدا کنید — نام دقیق Market Watch)
-input bool     InpUseChartSymbol     = true;      // نماد چارت هم بررسی شود
-input string   InpAutoTime           = "09:30";   // ساعت اجرای روزانه (HH:MM به وقت سرور)
-input bool     InpAutoRun            = true;      // اجرای خودکار روزانه (روزی یک‌بار)
-input bool     InpDryRun             = true;      // آزمون خشک (سفارش واقعی ثبت نشود)
-input int      InpOrderExpireHours   = 24;        // لغو سفارش limit پرنشده پس از چند ساعت (۰ = بدون انقضا)
-input bool     InpShowPanel          = true;      // پنل و دکمهٔ توقف اضطراری روی چارت
-input int      InpMagic              = 1426;      // Magic number
-input int      InpSlippagePoints     = 20;        // لغزش مجاز (point)
+input ENUM_SYMBOL_MODE InpSymbolMode   = SYM_MODE_MARKET_WATCH; // منبع نمادها
+input string   InpSymbols             = "EURUSD,XAUUSD"; // فهرست دستی نمادها (فقط حالت فهرست دستی)
+input int      InpMaxSymbols          = 40;        // حداکثر تعداد نماد برای بررسی
+input bool     InpUseChartSymbol      = true;      // نماد چارت هم بررسی شود
+input int      InpMagic               = 1426;      // Magic number
+input int      InpSlippagePoints      = 20;        // لغزش مجاز (point)
+input bool     InpDryRun              = false;     // آزمون خشک (سفارش واقعی ثبت نشود)
+
+input group "سشن نیویورک (به وقت سرور متاتریدر)"
+input bool     InpUseSession          = true;      // فقط در سشن نیویورک ترید شود
+input string   InpSessionStart        = "15:00";   // شروع سشن نیویورک (به وقت سرور)
+input string   InpSessionEnd          = "23:30";   // پایان سشن نیویورک (به وقت سرور)
+input int      InpScanEveryMin        = 15;        // هر چند دقیقه در طول سشن بررسی شود
 
 input group "سیگنال و اسپرد"
-input int      InpMinConfidence      = 85;        // حداقل اطمینان (٪)
-input double   InpMinCostRatio       = 5.0;       // حداقل نسبت سود هدف به هزینه
-input double   InpMaxSpreadPct        = 0.10;      // حداکثر اسپرد مجاز (٪)
-input double   InpFeePct              = 0.0;       // کارمزد هر طرف (٪) — فارکس معمولاً ۰
+input int      InpMinConfidence       = 70;        // حداقل اطمینان (٪)
+input double   InpMinCostRatio        = 5.0;       // حداقل نسبت سود هدف به هزینه
+input double   InpMaxSpreadPct         = 0.10;      // حداکثر اسپرد مجاز (٪)
+input double   InpFeePct               = 0.0;       // کارمزد هر طرف (٪) — فارکس معمولاً ۰
 
-input group "ریسک"
-input double   InpRiskPct             = 0.5;       // ریسک هر معامله (٪ موجودی)
-input int      InpMaxOpenTrades       = 3;         // حداکثر پوزیشن باز هم‌زمان
-input int      InpMaxTradesPerDay     = 3;         // حداکثر معامله در روز
-input double   InpMaxDailyLossPct     = 1.5;       // حداکثر ضرر روزانه (٪ موجودی)
+input group "هدف سود روزانه و ریسک"
+input double   InpDailyTargetPct       = 1.0;       // هدف سود روزانه (٪ موجودی)
+input double   InpAvgBoostPct          = 10.0;      // هدف روزانه چند ٪ بالاتر از میانگین ۷ روز اخیر
+input double   InpRiskPct              = 0.25;      // ریسک پایهٔ هر معامله (٪ موجودی)
+input double   InpRecoveryMaxMult      = 2.5;       // حداکثر ضریب ریسک در جبران ضرر
+input int      InpMaxOpenTrades        = 3;         // حداکثر پوزیشن باز و در انتظار هم‌زمان
+input int      InpMaxTradesPerDay      = 3;         // حداکثر معامله در روز
+input double   InpMaxDailyLossPct      = 3.0;       // حداکثر ضرر روزانه (٪ موجودی)
+input int      InpOrderExpireMin      = 30;        // لغو سفارش limit پرنشده پس از چند دقیقه
 
 input group "گزارش"
-input bool     InpSaveReportFile      = true;      // ذخیرهٔ گزارش در MQL5\Files\VahidBot
-input bool     InpSendEmail           = false;     // ارسال گزارش با SendMail (ابزارها ← تنظیمات ← ایمیل)
+input bool     InpSaveReportFile      = true;      // ذخیرهٔ گزارش‌ها در MQL5\Files\VahidBot
+input bool     InpSendEmail           = false;     // ارسال گزارش پایان سشن با SendMail (تنظیم ایمیل متاتریدر)
 input bool     InpSendPush            = false;     // اعلان موبایل با SendNotification
 input bool     InpAlertOnTrade        = true;      // هشدار روی چارت هنگام معامله
+input bool     InpSelfTest            = true;      // خودآزمون منطق در شروع
 
 //+------------------------------------------------------------------+
 //| ثابت‌ها                                                          |
 //+------------------------------------------------------------------+
+#define BOT_VERSION    "1.10"
 #define BTN_STOP       "VahidBot_StopBtn"
 #define BTN_RUN        "VahidBot_RunBtn"
-#define LBL_INFO       "VahidBot_Info"
-#define GV_LASTDAY     "VahidBot_LastRunDay"
+#define LBL_INFO1      "VahidBot_Info1"
+#define LBL_INFO2      "VahidBot_Info2"
+#define LBL_INFO3      "VahidBot_Info3"
+#define GV_LASTDAY     "VahidBot_LastScanDay"
+#define GV_RAPDAY      "VahidBot_ReportDay"
+#define GV_SESSDAY     "VahidBot_SessionDay"
 #define GV_STOP        "VahidBot_EmergencyStop"
 #define GV_BALDAY      "VahidBot_BalDay"
 #define GV_BALVAL      "VahidBot_BalVal"
 #define HIST_BARS      320
+#define DIR_NAME       "VahidBot"
 
 //+------------------------------------------------------------------+
 //| متغیرهای عمومی                                                    |
@@ -58,13 +79,18 @@ input bool     InpAlertOnTrade        = true;      // هشدار روی چارت
 string  gSymbols[];
 int     gSymbolCount = 0;
 bool    gEmergencyStop = false;
-string  gLastInfo = "";
-string  gAutoTime = "09:30";
-string  gMonthsFa[12] = {"فروردین","اردیبهشت","خرداد","تیر","مرداد","شهریور","مهر","آبان","آذر","دی","بهمن","اسفند"};
+string  gSessStart = "15:00";
+string  gSessEnd = "23:30";
 ENUM_ORDER_TYPE_FILLING gFilling = ORDER_FILLING_FOK;
 uint    gLastRetcode = 0;
 string  gLastRetdesc = "";
 ulong   gLastOrderTicket = 0;
+datetime gLastScanAt = 0;
+int     gLastScanDay = 0;
+int     gLastReportDay = 0;
+int     gSessionRanDay = 0;
+string  gLastDecision = "";
+string  gLastAction = "";
 
 //+------------------------------------------------------------------+
 struct SigResult
@@ -153,7 +179,8 @@ string FaDate(datetime t)
    }
    if(jm < 1) jm = 1;
    if(jm > 12) jm = 12;
-   return FaDigits(IntegerToString(jd)) + " " + gMonthsFa[jm - 1] + " " + FaDigits(IntegerToString(jy));
+   string months[12] = {"فروردین","اردیبهشت","خرداد","تیر","مرداد","شهریور","مهر","آبان","آذر","دی","بهمن","اسفند"};
+   return FaDigits(IntegerToString(jd)) + " " + months[jm - 1] + " " + FaDigits(IntegerToString(jy));
 }
 
 string FaClock(datetime t)
@@ -185,6 +212,116 @@ string JoinLines(const string &lines[], string sep)
 void PushReason(string &why[], string s)
 {
    AddLine(why, "• " + s);
+}
+
+//+------------------------------------------------------------------+
+//| زمان و روز                                                        |
+//+------------------------------------------------------------------+
+int Ymd(int shiftDays)
+{
+   datetime t = TimeTradeServer() - (datetime)shiftDays * 86400;
+   MqlDateTime dt;
+   TimeToStruct(t, dt);
+   return dt.year * 10000 + dt.mon * 100 + dt.day;
+}
+
+string HhmmNow()
+{
+   MqlDateTime dt;
+   TimeToStruct(TimeTradeServer(), dt);
+   return StringFormat("%02d:%02d", dt.hour, dt.min);
+}
+
+string NormHhmm(string s)
+{
+   s = TrimStr(s);
+   if(StringLen(s) == 4 && StringGetCharacter(s, 1) == ':') s = "0" + s;
+   if(StringLen(s) != 5 || StringGetCharacter(s, 2) != ':') return "";
+   return s;
+}
+
+//+------------------------------------------------------------------+
+//| فایل‌های گزارش: daily.csv و session_YYYYMMDD.txt                    |
+//+------------------------------------------------------------------+
+string DailyCsvName() { return DIR_NAME + "\\daily.csv"; }
+string SessionLogName(int day) { return StringFormat("%s\\session_%d.txt", DIR_NAME, day); }
+
+void EnsureFolder()
+{
+   if(InpSaveReportFile) FolderCreate(DIR_NAME);
+}
+
+// append یک خط به لاگ سشن
+void LogSession(int day, string text)
+{
+   if(!InpSaveReportFile) return;
+   string name = SessionLogName(day);
+   int h = FileOpen(name, FILE_READ|FILE_WRITE|FILE_TXT|FILE_UNICODE);
+   if(h == INVALID_HANDLE) h = FileOpen(name, FILE_WRITE|FILE_TXT|FILE_UNICODE);
+   if(h == INVALID_HANDLE) return;
+   FileSeek(h, 0, SEEK_END);
+   FileWriteString(h, FaClock(TimeTradeServer()) + " " + text + "\r\n");
+   FileClose(h);
+}
+
+double AvgDailyProfit(int days, int excludeDay)
+{
+   int h = FileOpen(DailyCsvName(), FILE_READ|FILE_TXT|FILE_UNICODE);
+   if(h == INVALID_HANDLE) return 0.0;
+   string rows[];
+   ArrayResize(rows, 0);
+   while(!FileIsEnding(h))
+   {
+      string s = TrimStr(FileReadString(h));
+      if(s == "") continue;
+      string parts[];
+      int cnt = StringSplit(s, ',', parts);
+      if(cnt < 2) continue;
+      int day = (int)StringToInteger(parts[0]);
+      if(day <= 0 || day == excludeDay) continue;
+      AddLine(rows, s);
+   }
+   FileClose(h);
+   int n = ArraySize(rows);
+   if(n == 0) return 0.0;
+   int from = (n > days) ? (n - days) : 0;
+   double sum = 0.0;
+   int cnt = 0;
+   for(int i = from; i < n; i++)
+   {
+      string parts[];
+      if(StringSplit(rows[i], ',', parts) < 2) continue;
+      double v = StringToDouble(parts[1]);
+      if(!MathIsValidNumber(v)) continue;
+      sum += v;
+      cnt++;
+   }
+   return cnt > 0 ? sum / cnt : 0.0;
+}
+
+void AppendDaily(int day, double realized, double goal)
+{
+   if(!InpSaveReportFile) return;
+   string keep[];
+   ArrayResize(keep, 0);
+   string key = IntegerToString(day) + ",";
+   int h = FileOpen(DailyCsvName(), FILE_READ|FILE_TXT|FILE_UNICODE);
+   if(h != INVALID_HANDLE)
+   {
+      while(!FileIsEnding(h))
+      {
+         string s = TrimStr(FileReadString(h));
+         if(s == "") continue;
+         if(StringFind(s, key, 0) == 0) continue; // خط قبلی همین روز
+         AddLine(keep, s);
+      }
+      FileClose(h);
+   }
+   AddLine(keep, IntegerToString(day) + "," + DoubleToString(realized, 2) + "," + DoubleToString(goal, 2));
+   int w = FileOpen(DailyCsvName(), FILE_WRITE|FILE_TXT|FILE_UNICODE);
+   if(w == INVALID_HANDLE) return;
+   for(int i = 0; i < ArraySize(keep); i++) FileWriteString(w, keep[i] + "\r\n");
+   FileClose(w);
 }
 
 //+------------------------------------------------------------------+
@@ -232,7 +369,6 @@ void CalcRsi(const double &src[], int period, double &out[])
    }
 }
 
-// خروجی: ایندکس اولین مقدار معتبر سیگنال MACD (یا -1)
 int CalcMacd(const double &src[], double &macd[], double &signal[], double &hist[])
 {
    int n = ArraySize(src);
@@ -258,7 +394,6 @@ int CalcMacd(const double &src[], double &macd[], double &signal[], double &hist
    }
    if(first < 0) return -1;
 
-   // EMA9 روی مقادیر MACD از ایندکس first
    int m = n - first;
    if(m < 9) return -1;
    double k = 2.0 / 10.0;
@@ -297,9 +432,9 @@ double CalcAtrLast(const MqlRates &rates[], int period)
 }
 
 //+------------------------------------------------------------------+
-//| ارزیابی یک نماد → سیگنال + درصد اطمینان + ATR                        |
+//| ارزیابی سری‌ها → سیگنال + درصد اطمینان + ATR                        |
 //+------------------------------------------------------------------+
-bool EvalSymbol(string sym, SigResult &res)
+bool EvalSeries(const MqlRates &r[], const MqlRates &h4[], SigResult &res)
 {
    res.side = 0;
    res.confidence = 0;
@@ -307,11 +442,7 @@ bool EvalSymbol(string sym, SigResult &res)
    res.close = 0.0;
    res.reasons = "";
 
-   if(!SymbolSelect(sym, true)) return false;
-
-   MqlRates r[];
-   ArraySetAsSeries(r, false);
-   int n = CopyRates(sym, PERIOD_D1, 1, HIST_BARS, r); // کندل بسته‌شده (کندل جاری/نیمه‌کاره حذف می‌شود)
+   int n = ArraySize(r);
    if(n < 60)
    {
       res.reasons = "کندل روزانهٔ کافی موجود نیست";
@@ -430,9 +561,7 @@ bool EvalSymbol(string sym, SigResult &res)
    else if(dLow <= 5.0) { bear += 5; PushReason(why, "قیمت نزدیک کف ۳۰ روزه: نزدیکی به کف"); }
 
    //--- تأیید تایم‌فریم ۴ ساعته
-   MqlRates h4[];
-   ArraySetAsSeries(h4, false);
-   int hn = CopyRates(sym, PERIOD_H4, 1, 160, h4);
+   int hn = ArraySize(h4);
    if(hn >= 50)
    {
       double hc[];
@@ -465,7 +594,7 @@ bool EvalSymbol(string sym, SigResult &res)
 
    int strength = (int)MathMax((double)bull, (double)bear);
    int other = (int)MathMin((double)bull, (double)bear);
-   double confD = ((double)strength - (double)other * 0.5) / 60.0 * 100.0;
+   double confD = ((double)strength - (double)other * 0.4) / 50.0 * 100.0;
    int conf = (int)MathRound(confD);
    if(conf < 0) conf = 0;
    if(conf > 100) conf = 100;
@@ -478,8 +607,36 @@ bool EvalSymbol(string sym, SigResult &res)
    return true;
 }
 
+bool EvalSymbol(string sym, SigResult &res)
+{
+   res.side = 0;
+   res.confidence = 0;
+   res.atr = 0.0;
+   res.close = 0.0;
+   res.reasons = "";
+
+   if(!SymbolSelect(sym, true))
+   {
+      res.reasons = "نماد در Market Watch پیدا نشد";
+      return false;
+   }
+
+   MqlRates r[], h4[];
+   ArraySetAsSeries(r, false);
+   ArraySetAsSeries(h4, false);
+   int n = CopyRates(sym, PERIOD_D1, 1, HIST_BARS, r);  // از کندل بسته‌شده به قبل
+   if(n < 60)
+   {
+      res.reasons = "کندل روزانهٔ کافی موجود نیست";
+      return false;
+   }
+   int hn = CopyRates(sym, PERIOD_H4, 1, 160, h4);
+   if(hn < 0) hn = 0;
+   return EvalSeries(r, h4, res);
+}
+
 //+------------------------------------------------------------------+
-//| انتخاب روش اجرای سفارش طبق مشخصات نماد (FOK / IOC / RETURN)          |
+//| سفارش، حذف سفارش، روش اجرا                                        |
 //+------------------------------------------------------------------+
 void SetFillingFor(string sym)
 {
@@ -489,9 +646,6 @@ void SetFillingFor(string sym)
    else gFilling = ORDER_FILLING_RETURN;
 }
 
-//+------------------------------------------------------------------+
-//| ثبت سفارش limit (بدون نیاز به کتابخانهٔ Trade.mqh)                   |
-//+------------------------------------------------------------------+
 bool PlaceLimitTicket(string sym, int side, double vol, double price, double sl, double tp, string cmt)
 {
    MqlTradeRequest req;
@@ -530,6 +684,46 @@ bool DeleteTicket(ulong ticket)
    return ok && (res.retcode == TRADE_RETCODE_DONE || res.retcode == TRADE_RETCODE_PLACED);
 }
 
+int CancelAllPending()
+{
+   int cnt = 0;
+   for(int i = OrdersTotal() - 1; i >= 0; i--)
+   {
+      ulong tk = OrderGetTicket(i);
+      if(tk == 0) continue;
+      if(OrderGetInteger(ORDER_MAGIC) != InpMagic) continue;
+      ENUM_ORDER_TYPE ot = (ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE);
+      if(ot != ORDER_TYPE_BUY_LIMIT && ot != ORDER_TYPE_SELL_LIMIT) continue;
+      if(DeleteTicket(tk)) cnt++;
+   }
+   return cnt;
+}
+
+void ExpireOldOrders()
+{
+   if(InpOrderExpireMin <= 0) return;
+   datetime now = TimeTradeServer();
+   for(int i = OrdersTotal() - 1; i >= 0; i--)
+   {
+      ulong tk = OrderGetTicket(i);
+      if(tk == 0) continue;
+      if(OrderGetInteger(ORDER_MAGIC) != InpMagic) continue;
+      ENUM_ORDER_TYPE ot = (ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE);
+      if(ot != ORDER_TYPE_BUY_LIMIT && ot != ORDER_TYPE_SELL_LIMIT) continue;
+      datetime setup = (datetime)OrderGetInteger(ORDER_TIME_SETUP);
+      if(now - setup >= (datetime)(InpOrderExpireMin * 60))
+      {
+         string sym = OrderGetString(ORDER_SYMBOL);
+         if(DeleteTicket(tk))
+         {
+            string line = "سفارش limit پرنشدهٔ " + sym + " پس از " + IntegerToString(InpOrderExpireMin) + " دقیقه لغو شد";
+            Print(line);
+            LogSession(Ymd(0), line);
+         }
+      }
+   }
+}
+
 //+------------------------------------------------------------------+
 //| اسپرد لحظه‌ای (bid/ask واقعی)                                      |
 //+------------------------------------------------------------------+
@@ -563,7 +757,7 @@ bool GetSpread(string sym, double &bid, double &ask, double &spreadPct, double f
 }
 
 //+------------------------------------------------------------------+
-//| شمارش‌ها: پوزیشن باز، سفارش در انتظار، معاملات امروز، سود/زیان امروز   |
+//| شمارش‌ها و سود و زیان                                              |
 //+------------------------------------------------------------------+
 int CountOpenPositions()
 {
@@ -610,23 +804,33 @@ bool HasExposure(string sym)
    return false;
 }
 
-bool TodayStart(datetime &from)
+double FloatingPnl()
+{
+   double sum = 0.0;
+   int total = PositionsTotal();
+   for(int i = 0; i < total; i++)
+   {
+      if(PositionGetTicket(i) == 0) continue;
+      if(PositionGetInteger(POSITION_MAGIC) != InpMagic) continue;
+      sum += PositionGetDouble(POSITION_PROFIT) + PositionGetDouble(POSITION_SWAP);
+   }
+   return sum;
+}
+
+double RealizedOnDay(int dayKey)
 {
    MqlDateTime dt;
    TimeToStruct(TimeTradeServer(), dt);
+   dt.year = dayKey / 10000;
+   dt.mon = (dayKey / 100) % 100;
+   dt.day = dayKey % 100;
    dt.hour = 0;
    dt.min = 0;
    dt.sec = 0;
-   from = StructToTime(dt);
-   return true;
-}
-
-double RealizedToday()
-{
-   datetime from;
-   TodayStart(from);
-   datetime to = TimeTradeServer() + 60;
-   if(!HistorySelect(from, to)) return 0.0;
+   datetime from = StructToTime(dt);
+   datetime to = from + 86400;
+   if(from > TimeTradeServer() + 60) return 0.0; // روز آینده
+   if(!HistorySelect(from - 60, to + 60)) return 0.0;
    int total = HistoryDealsTotal();
    double sum = 0.0;
    for(int i = 0; i < total; i++)
@@ -634,17 +838,32 @@ double RealizedToday()
       ulong tk = HistoryDealGetTicket(i);
       if(tk == 0) continue;
       if(HistoryDealGetInteger(tk, DEAL_MAGIC) != InpMagic) continue;
+      datetime t = (datetime)HistoryDealGetInteger(tk, DEAL_TIME);
+      if(t < from || t >= to) continue;
       sum += HistoryDealGetDouble(tk, DEAL_PROFIT) + HistoryDealGetDouble(tk, DEAL_COMMISSION) + HistoryDealGetDouble(tk, DEAL_SWAP);
    }
    return sum;
 }
 
+double RealizedToday()
+{
+   return RealizedOnDay(Ymd(0));
+}
+
 int TradesTodayCount()
 {
-   datetime from;
-   TodayStart(from);
-   datetime to = TimeTradeServer() + 60;
-   if(!HistorySelect(from, to)) return 0;
+   int dayKey = Ymd(0);
+   MqlDateTime dt;
+   TimeToStruct(TimeTradeServer(), dt);
+   dt.year = dayKey / 10000;
+   dt.mon = (dayKey / 100) % 100;
+   dt.day = dayKey % 100;
+   dt.hour = 0;
+   dt.min = 0;
+   dt.sec = 0;
+   datetime from = StructToTime(dt);
+   datetime to = from + 86400;
+   if(!HistorySelect(from - 60, to + 60)) return 0;
    int total = HistoryDealsTotal();
    int cnt = 0;
    for(int i = 0; i < total; i++)
@@ -652,42 +871,79 @@ int TradesTodayCount()
       ulong tk = HistoryDealGetTicket(i);
       if(tk == 0) continue;
       if(HistoryDealGetInteger(tk, DEAL_MAGIC) != InpMagic) continue;
+      datetime t = (datetime)HistoryDealGetInteger(tk, DEAL_TIME);
+      if(t < from || t >= to) continue;
       if((ENUM_DEAL_ENTRY)HistoryDealGetInteger(tk, DEAL_ENTRY) == DEAL_ENTRY_IN) cnt++;
    }
    return cnt;
 }
 
 //+------------------------------------------------------------------+
-//| محاسبهٔ حجم بر اساس ریسک موجودی + بررسی حاشیه (بدون اهرم اضافه)       |
+//| هدف سود روزانه + جبران ضرر                                          |
 //+------------------------------------------------------------------+
-double CalcVolume(string sym, int side, double entry, double slDist, double balance, double freeMargin)
+double DayStartBalance(int today, double balance)
 {
-   if(entry <= 0.0 || slDist <= 0.0 || balance <= 0.0) return 0.0;
-   double risk = balance * InpRiskPct / 100.0;
+   if(GlobalVariableCheck(GV_BALDAY) && (int)GlobalVariableGet(GV_BALDAY) == today)
+      return GlobalVariableGet(GV_BALVAL);
+   GlobalVariableSet(GV_BALDAY, (double)today);
+   GlobalVariableSet(GV_BALVAL, balance);
+   return balance;
+}
+
+double DailyGoal(int today, double balStart)
+{
+   double base = balStart * InpDailyTargetPct / 100.0;
+   double avg = AvgDailyProfit(7, today);
+   double boosted = avg * (1.0 + InpAvgBoostPct / 100.0);
+   double goal = MathMax(base, boosted);
+   if(goal <= 0.0) goal = base;
+   return goal;
+}
+
+double RiskAmountToday(double balance, double goal, double realized)
+{
+   if(realized >= goal) return 0.0; // هدف سود روزانه رسید
+   double normal = balance * InpRiskPct / 100.0;
+   double need = (goal - realized) / 2.0; // با TP=2R هر برد ۲× ریسک می‌دهد
+   double risk = MathMax(normal, need);
+   double cap = normal * InpRecoveryMaxMult;
+   if(risk > cap) risk = cap;
+   if(risk > balance * 0.02) risk = balance * 0.02;
+   return risk;
+}
+
+bool DailyLossHit(double balStart, double realized)
+{
+   if(!(balStart > 0.0)) return false;
+   return (-realized) / balStart * 100.0 >= InpMaxDailyLossPct;
+}
+
+//+------------------------------------------------------------------+
+//| حجم بر اساس ریسک + بررسی حاشیه (بدون اهرم اضافه)                     |
+//+------------------------------------------------------------------+
+double CalcVolume(string sym, int side, double entry, double slDist, double riskAmount, double freeMargin)
+{
+   if(entry <= 0.0 || slDist <= 0.0 || riskAmount <= 0.0) return 0.0;
    double tickVal = SymbolInfoDouble(sym, SYMBOL_TRADE_TICK_VALUE);
    double tickSize = SymbolInfoDouble(sym, SYMBOL_TRADE_TICK_SIZE);
    if(tickVal <= 0.0 || tickSize <= 0.0) return 0.0;
    double lossPerLot = (slDist / tickSize) * tickVal;
    if(lossPerLot <= 0.0) return 0.0;
-   double vol = risk / lossPerLot;
+   double vol = riskAmount / lossPerLot;
    double step = SymbolInfoDouble(sym, SYMBOL_VOLUME_STEP);
    double vmin = SymbolInfoDouble(sym, SYMBOL_VOLUME_MIN);
    double vmax = SymbolInfoDouble(sym, SYMBOL_VOLUME_MAX);
    if(step <= 0.0) step = 0.01;
    vol = MathFloor(vol / step + 1e-9) * step;
-   if(vol > vmax && vmax > 0.0) vol = MathFloor(vmax / step + 1e-9) * step;
+   if(vmax > 0.0 && vol > vmax) vol = MathFloor(vmax / step + 1e-9) * step;
    if(vol <= 0.0) return 0.0;
 
-   // حاشیهٔ لازم نباید از ۹۸٪ موجودی آزاد بیشتر شود (بدون اهرم اضافه)
    double margin = 0.0;
    ENUM_ORDER_TYPE ot = (side == 1) ? ORDER_TYPE_BUY : ORDER_TYPE_SELL;
    if(OrderCalcMargin(ot, sym, vol, entry, margin) && margin > 0.0 && freeMargin > 0.0)
    {
       double cap = freeMargin * 0.98;
-      if(margin > cap)
-      {
-         vol = MathFloor(vol * (cap / margin) / step + 1e-9) * step;
-      }
+      if(margin > cap) vol = MathFloor(vol * (cap / margin) / step + 1e-9) * step;
    }
    if(vol < vmin) return 0.0;
    return vol;
@@ -708,182 +964,65 @@ int VolumeDigits(string sym)
 }
 
 //+------------------------------------------------------------------+
-//| توقف اضطراری: لغو سفارش‌های ورود در انتظار (SL/TP پوزیشن‌ها می‌ماند)  |
+//| یک بررسی کامل (در شروع سشن و هر چند دقیقه در سشن)                     |
 //+------------------------------------------------------------------+
-int CancelAllPending()
+void RunScan(bool kickoff)
 {
-   int cnt = 0;
-   for(int i = OrdersTotal() - 1; i >= 0; i--)
-   {
-      ulong tk = OrderGetTicket(i);
-      if(tk == 0) continue;
-      if(OrderGetInteger(ORDER_MAGIC) != InpMagic) continue;
-      ENUM_ORDER_TYPE ot = (ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE);
-      if(ot != ORDER_TYPE_BUY_LIMIT && ot != ORDER_TYPE_SELL_LIMIT) continue;
-      if(DeleteTicket(tk)) cnt++;
-   }
-   return cnt;
-}
-
-//+------------------------------------------------------------------+
-//| پنل روی چارت                                                     |
-//+------------------------------------------------------------------+
-void CreatePanel()
-{
-   if(!InpShowPanel) return;
-   if(ObjectFind(0, LBL_INFO) < 0)
-   {
-      ObjectCreate(0, LBL_INFO, OBJ_LABEL, 0, 0, 0);
-      ObjectSetInteger(0, LBL_INFO, OBJPROP_CORNER, CORNER_LEFT_UPPER);
-      ObjectSetInteger(0, LBL_INFO, OBJPROP_XDISTANCE, 10);
-      ObjectSetInteger(0, LBL_INFO, OBJPROP_YDISTANCE, 22);
-      ObjectSetInteger(0, LBL_INFO, OBJPROP_FONTSIZE, 9);
-      ObjectSetInteger(0, LBL_INFO, OBJPROP_COLOR, clrGold);
-      ObjectSetString(0, LBL_INFO, OBJPROP_FONT, "Tahoma");
-      ObjectSetString(0, LBL_INFO, OBJPROP_TEXT, "VahidBot");
-   }
-   if(ObjectFind(0, BTN_STOP) < 0)
-   {
-      ObjectCreate(0, BTN_STOP, OBJ_BUTTON, 0, 0, 0);
-      ObjectSetInteger(0, BTN_STOP, OBJPROP_CORNER, CORNER_LEFT_UPPER);
-      ObjectSetInteger(0, BTN_STOP, OBJPROP_XDISTANCE, 10);
-      ObjectSetInteger(0, BTN_STOP, OBJPROP_YDISTANCE, 42);
-      ObjectSetInteger(0, BTN_STOP, OBJPROP_XSIZE, 150);
-      ObjectSetInteger(0, BTN_STOP, OBJPROP_YSIZE, 28);
-      ObjectSetInteger(0, BTN_STOP, OBJPROP_FONTSIZE, 9);
-      ObjectSetString(0, BTN_STOP, OBJPROP_FONT, "Tahoma");
-      ObjectSetInteger(0, BTN_STOP, OBJPROP_BGCOLOR, clrFireBrick);
-      ObjectSetInteger(0, BTN_STOP, OBJPROP_COLOR, clrWhite);
-   }
-   if(ObjectFind(0, BTN_RUN) < 0)
-   {
-      ObjectCreate(0, BTN_RUN, OBJ_BUTTON, 0, 0, 0);
-      ObjectSetInteger(0, BTN_RUN, OBJPROP_CORNER, CORNER_LEFT_UPPER);
-      ObjectSetInteger(0, BTN_RUN, OBJPROP_XDISTANCE, 10);
-      ObjectSetInteger(0, BTN_RUN, OBJPROP_YDISTANCE, 74);
-      ObjectSetInteger(0, BTN_RUN, OBJPROP_XSIZE, 150);
-      ObjectSetInteger(0, BTN_RUN, OBJPROP_YSIZE, 28);
-      ObjectSetInteger(0, BTN_RUN, OBJPROP_FONTSIZE, 9);
-      ObjectSetString(0, BTN_RUN, OBJPROP_FONT, "Tahoma");
-      ObjectSetInteger(0, BTN_RUN, OBJPROP_BGCOLOR, clrSeaGreen);
-      ObjectSetInteger(0, BTN_RUN, OBJPROP_COLOR, clrWhite);
-      ObjectSetString(0, BTN_RUN, OBJPROP_TEXT, "اجرای بررسی روزانه");
-      ObjectSetString(0, BTN_RUN, OBJPROP_TOOLTIP, "اجرای فوری بررسی روزانه روی همهٔ نمادهای فهرست");
-   }
-   UpdatePanel();
-}
-
-void UpdatePanel()
-{
-   if(!InpShowPanel) return;
-   string stopTxt = gEmergencyStop ? "خاموش کردن توقف" : "توقف اضطراری";
-   ObjectSetString(0, BTN_STOP, OBJPROP_TEXT, stopTxt);
-   ObjectSetString(0, BTN_STOP, OBJPROP_TOOLTIP, gEmergencyStop ? "توقف اضطراری روشن است؛ برای ادامه کلیک کنید" : "لغو سفارش‌های ورود در انتظار و توقف بررسی خودکار");
-   double last = GlobalVariableCheck(GV_LASTDAY) ? GlobalVariableGet(GV_LASTDAY) : 0;
-   string lastTxt = (last > 0) ? LastRunText((int)last) : "هنوز اجرا نشده";
-   string info = "VahidBot | " + (InpDryRun ? "آزمون خشک" : "واقعی") +
-                 " | آخرین اجرا: " + lastTxt +
-                 " | باز: " + IntegerToString(CountOpenPositions()) +
-                 " | در انتظار: " + IntegerToString(CountPendingOrders()) +
-                 (gEmergencyStop ? " | توقف اضطراری روشن" : "");
-   ObjectSetString(0, LBL_INFO, OBJPROP_TEXT, info);
-   ChartRedraw();
-}
-
-string LastRunText(int key)
-{
-   int y = key / 10000;
-   int m = (key / 100) % 100;
-   int d = key % 100;
-   return FaDigits(IntegerToString(d)) + "/" + FaDigits(IntegerToString(m)) + "/" + FaDigits(IntegerToString(y));
-}
-
-//+------------------------------------------------------------------+
-//| گزارش                                                            |
-//+------------------------------------------------------------------+
-void WriteReportFile(int today, const string &lines[])
-{
-   if(!InpSaveReportFile) return;
-   string name = StringFormat("VahidBot\\Report_%d.txt", today);
-   int h = FileOpen(name, FILE_WRITE|FILE_TXT|FILE_UNICODE);
-   if(h == INVALID_HANDLE)
-   {
-      PrintFormat("نوشتن گزارش نشد: خطای %d", GetLastError());
-      return;
-   }
-   int n = ArraySize(lines);
-   for(int i = 0; i < n; i++) FileWriteString(h, lines[i] + "\r\n");
-   FileClose(h);
-   PrintFormat("گزارش ذخیره شد: MQL5/Files/%s", name);
-}
-
-void SendReportEmail(const string &lines[])
-{
-   if(!InpSendEmail) return;
-   string body = JoinLines(lines, "\r\n");
-   double last = GlobalVariableCheck(GV_LASTDAY) ? GlobalVariableGet(GV_LASTDAY) : 0;
-   string subj = "گزارش روزانهٔ بات متاتریدر ۵ — " + FaDate(TimeTradeServer());
-   if(!SendMail(subj, body)) PrintFormat("ارسال ایمیل نشد: خطای %d (تنظیم ایمیل در ابزارها ← تنظیمات ← ایمیل)", GetLastError());
-   else Print("ایمیل گزارش ارسال شد");
-}
-
-//+------------------------------------------------------------------+
-//| بررسی روزانه                                                      |
-//+------------------------------------------------------------------+
-void RunDailyCheck(bool manual)
-{
-   int today = TodayKey();
+   gLastScanAt = TimeTradeServer();
+   int today = Ymd(0);
    double balance = AccountInfoDouble(ACCOUNT_BALANCE);
    double freeMargin = AccountInfoDouble(ACCOUNT_MARGIN_FREE);
    string ccy = AccountInfoString(ACCOUNT_CURRENCY);
-
-   double balStart = 0.0;
-   if(GlobalVariableCheck(GV_BALDAY) && (int)GlobalVariableGet(GV_BALDAY) == today)
-   {
-      balStart = GlobalVariableGet(GV_BALVAL);
-   }
-   else
-   {
-      balStart = balance;
-      GlobalVariableSet(GV_BALDAY, (double)today);
-      GlobalVariableSet(GV_BALVAL, balance);
-   }
-
+   double balStart = DayStartBalance(today, balance);
+   double realized = RealizedToday();
+   double goal = DailyGoal(today, balStart);
    bool canTrade = (TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) != 0) &&
                    (AccountInfoInteger(ACCOUNT_TRADE_ALLOWED) != 0) &&
                    (MQLInfoInteger(MQL_TRADE_ALLOWED) != 0);
 
-   string rl[];
-   ArrayResize(rl, 0);
-   AddLine(rl, "گزارش روزانهٔ بات متاتریدر ۵ — " + FaDate(TimeTradeServer()) + " ساعت " + FaClock(TimeTradeServer()));
-   AddLine(rl, "بروکر: " + AccountInfoString(ACCOUNT_COMPANY) + " · حساب: " + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)) + " · سرور: " + AccountInfoString(ACCOUNT_SERVER));
-   AddLine(rl, "حالت: " + (InpDryRun ? "آزمون خشک (سفارش واقعی ثبت نشد)" : "واقعی") + (canTrade ? "" : " · اجازهٔ معامله در متاتریدر روشن نیست (Algo Trading)"));
-   AddLine(rl, "موجودی: " + FaMoney(balance) + " " + ccy + " · موجودی ابتدای روز: " + FaMoney(balStart));
-   AddLine(rl, "");
-   AddLine(rl, "— تصمیم‌ها —");
+   string lines[];
+   ArrayResize(lines, 0);
+   if(kickoff)
+   {
+      AddLine(lines, "شروع سشن نیویورک — " + FaDate(TimeTradeServer()) + " ساعت " + FaClock(TimeTradeServer()));
+      AddLine(lines, "بروکر: " + AccountInfoString(ACCOUNT_COMPANY) + " · حساب: " + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)) +
+                    " · موجودی: " + FaMoney(balance) + " " + ccy);
+      AddLine(lines, "هدف سود روزانه: " + FaMoney(goal) + " " + ccy +
+                    " · سود/زیان امروز: " + FaMoney(realized) + " " + ccy +
+                    " · میانگین ۷ روز: " + FaMoney(AvgDailyProfit(7, today)) + " " + ccy);
+      AddLine(lines, "حالت: " + (InpDryRun ? "آزمون خشک" : "واقعی") +
+                    (canTrade ? "" : " · اجازهٔ معامله در متاتریدر روشن نیست (Algo Trading)") +
+                    " · نمادها: " + IntegerToString(gSymbolCount));
+      string full = JoinLines(lines, "\r\n");
+      Print(full);
+      LogSession(today, full);
+   }
 
-   int checked = 0, placedCount = 0, skipped = 0;
-   double realized = RealizedToday();
-   bool lossHit = (balStart > 0.0) && ((-realized) / balStart * 100.0 >= InpMaxDailyLossPct);
+   if(gSymbolCount == 0)
+   {
+      Print("هیچ نمادی برای بررسی نیست — نمادهای Market Watch را باز کنید یا حالت فهرست دستی را با نام دقیق بروکر پر کنید");
+      return;
+   }
 
-   int symbolsTotal = gSymbolCount;
-   for(int si = 0; si < symbolsTotal; si++)
+   int placed = 0, skipped = 0;
+   int tradesToday = TradesTodayCount();
+
+   for(int si = 0; si < gSymbolCount; si++)
    {
       string sym = gSymbols[si];
-      checked++;
-
+      string skipReason = "";
       SigResult ev;
+
       if(!EvalSymbol(sym, ev))
       {
-         skipped++;
-         string line = "- " + sym + ": رد شد | " + ev.reasons;
-         AddLine(rl, line);
+         string line = "- " + sym + ": صبر | " + (ev.reasons == "" ? "بررسی نشد" : ev.reasons);
          Print(line);
+         LogSession(today, line);
+         skipped++;
          continue;
       }
 
       string sigName = (ev.side == 1) ? "خرید" : ((ev.side == -1) ? "فروش" : "صبر");
-      string skipReason = "";
 
       if(ev.side == 0) skipReason = "سیگنال روشن نیست";
       else if(ev.confidence < InpMinConfidence)
@@ -896,16 +1035,18 @@ void RunDailyCheck(bool manual)
          if(!GetSpread(sym, bid, ask, spreadPct, ev.close))
             skipReason = "قیمت خرید/فروش (bid/ask) در دسترس نیست";
          else if(spreadPct > InpMaxSpreadPct)
-            skipReason = "اسپرد " + Fa1(spreadPct) + "٪ بیشتر از حد مجاز " + Fa1(InpMaxSpreadPct) + "٪ است";
+            skipReason = "اسپرد " + FaPercent(spreadPct) + " بیشتر از حد مجاز " + FaPercent(InpMaxSpreadPct) + " است";
       }
 
-      int tradesSoFar = TradesTodayCount() + placedCount;
-      if(skipReason == "" && tradesSoFar >= InpMaxTradesPerDay)
+      realized = RealizedToday();
+      if(skipReason == "" && realized >= goal)
+         skipReason = "هدف سود روزانه (" + FaMoney(goal) + " " + ccy + ") رسید ✓";
+      if(skipReason == "" && DailyLossHit(balStart, realized))
+         skipReason = "حد ضرر روزانه (" + Fa1(InpMaxDailyLossPct) + "٪ موجودی) فعال شد";
+      if(skipReason == "" && tradesToday + placed >= InpMaxTradesPerDay)
          skipReason = "به سقف معاملات روزانه (" + IntegerToString(InpMaxTradesPerDay) + ") رسیدیم";
-      if(skipReason == "" && CountOpenPositions() >= InpMaxOpenTrades)
-         skipReason = "به سقف پوزیشن باز هم‌زمان (" + IntegerToString(InpMaxOpenTrades) + ") رسیدیم";
-      if(skipReason == "" && lossHit)
-         skipReason = "حد ضرر روزانه فعال شد (سود/زیان محقق‌شده " + FaMoney(realized) + ")";
+      if(skipReason == "" && CountOpenPositions() + CountPendingOrders() >= InpMaxOpenTrades)
+         skipReason = "به سقف پوزیشن باز و در انتظار هم‌زمان (" + IntegerToString(InpMaxOpenTrades) + ") رسیدیم";
       if(skipReason == "" && HasExposure(sym))
          skipReason = "پوزیشن باز یا سفارش در انتظار برای این نماد از قبل هست";
 
@@ -914,7 +1055,7 @@ void RunDailyCheck(bool manual)
       double atrDist = MathMax(ev.atr, stopDist);
       int digits = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
 
-      double entry = 0.0, sl = 0.0, tp = 0.0, tpPct = 0.0, roundTrip = 0.0, costRatio = 0.0, vol = 0.0;
+      double entry = 0.0, sl = 0.0, tp = 0.0, tpPct = 0.0, roundTrip = 0.0, costRatio = 0.0, vol = 0.0, riskAmt = 0.0;
       if(skipReason == "")
       {
          if(ev.side == 1)
@@ -934,7 +1075,6 @@ void RunDailyCheck(bool manual)
          entry = NormalizeDouble(entry, digits);
          sl = NormalizeDouble(sl, digits);
          tp = NormalizeDouble(tp, digits);
-
          if(entry <= 0.0 || sl <= 0.0 || tp <= 0.0) skipReason = "قیمت ورود/حد ضرر/هدف نامعتبر شد";
          else
          {
@@ -942,130 +1082,356 @@ void RunDailyCheck(bool manual)
             roundTrip = spreadPct + 2.0 * InpFeePct;
             costRatio = (roundTrip > 0.0) ? tpPct / roundTrip : 999.0;
             if(costRatio < InpMinCostRatio)
-               skipReason = "نسبت سود هدف به هزینه " + Fa1(costRatio) + " کمتر از " + Fa1(InpMinCostRatio) +
-                            " است (سود هدف " + Fa1(tpPct) + "٪، اسپرد " + Fa1(spreadPct) + "٪ + کارمزد " + Fa1(2.0 * InpFeePct) + "٪)";
+               skipReason = "نسبت سود هدف به هزینه " + Fa1(costRatio) + " کمتر از " + Fa1(InpMinCostRatio) + " است";
          }
       }
 
       if(skipReason == "")
       {
-         vol = CalcVolume(sym, ev.side, entry, MathAbs(entry - sl), balance, freeMargin);
-         if(!(vol > 0.0)) skipReason = "حجم محاسبه‌شده صفر شد (ریسک، موجودی یا گام حجم را بررسی کنید)";
+         riskAmt = RiskAmountToday(balance, goal, realized);
+         if(!(riskAmt > 0.0)) skipReason = "هدف سود روزانه رسید ✓ (ریسک جدید لازم نیست)";
+         else
+         {
+            vol = CalcVolume(sym, ev.side, entry, MathAbs(entry - sl), riskAmt, freeMargin);
+            if(!(vol > 0.0)) skipReason = "حجم محاسبه‌شده صفر شد (ریسک، موجودی یا گام حجم را بررسی کنید)";
+         }
       }
 
-      string common = "اطمینان " + IntegerToString(ev.confidence) + "٪ | اسپرد " + FaPercent(spreadPct) +
-                      " | سود/هزینه " + Fa1(costRatio) + "×";
-      string line = "";
+      string info = "اطمینان " + IntegerToString(ev.confidence) + "٪ | اسپرد " + FaPercent(spreadPct) +
+                    " | سود/هزینه " + Fa1(costRatio) + "×";
 
       if(skipReason != "")
       {
          skipped++;
-         line = "- " + sym + ": " + sigName + " | " + common + " | رد شد\n  " + skipReason + "\n  دلایل: " +
-                StringSubstr(ev.reasons, 0, 260);
-         AddLine(rl, line);
+         string line = "- " + sym + ": " + sigName + " | " + info + " | رد شد: " + skipReason;
          Print(line);
+         LogSession(today, line);
+         gLastDecision = line;
          continue;
       }
 
       if(InpDryRun || !canTrade)
       {
-         placedCount++;
+         placed++;
          string whyDry = InpDryRun ? "آزمون خشک" : "اجازهٔ معامله روشن نیست";
-         line = "- " + sym + ": " + sigName + " | " + common + " | " + whyDry + ": سفارش limit در " +
-                DoubleToString(entry, digits) + "، حد ضرر " + DoubleToString(sl, digits) +
-                "، هدف " + DoubleToString(tp, digits) + "، حجم " + DoubleToString(vol, VolumeDigits(sym));
-         AddLine(rl, line);
+         string line = "- " + sym + ": " + sigName + " | " + info + " | ریسک " + FaMoney(riskAmt) + " " + ccy +
+                       " | حجم " + DoubleToString(vol, VolumeDigits(sym)) + " | " + whyDry +
+                       ": سفارش limit در " + DoubleToString(entry, digits) + "، حد ضرر " + DoubleToString(sl, digits) +
+                       "، هدف " + DoubleToString(tp, digits);
          Print(line);
+         LogSession(today, line);
+         gLastDecision = line;
          continue;
       }
 
       SetFillingFor(sym);
-      string cmt = "";
-      if(ev.side == 1) cmt = "VahidBot B " + IntegerToString(ev.confidence);
-      else cmt = "VahidBot S " + IntegerToString(ev.confidence);
+      string cmt = (ev.side == 1 ? "VahidBot B " : "VahidBot S ") + IntegerToString(ev.confidence);
       bool ok = PlaceLimitTicket(sym, ev.side, vol, entry, sl, tp, cmt);
-      uint rc = gLastRetcode;
       if(ok)
       {
-         placedCount++;
-         line = "- " + sym + ": " + sigName + " | " + common + " | سفارش limit ثبت شد (شناسه " +
-                IntegerToString((long)gLastOrderTicket) + "): ورود " + DoubleToString(entry, digits) +
-                "، حد ضرر " + DoubleToString(sl, digits) + "، هدف " + DoubleToString(tp, digits) +
-                "، حجم " + DoubleToString(vol, VolumeDigits(sym));
-         AddLine(rl, line);
+         placed++;
+         string line = "- " + sym + ": " + sigName + " | " + info + " | ریسک " + FaMoney(riskAmt) + " " + ccy +
+                       " | حجم " + DoubleToString(vol, VolumeDigits(sym)) + " | سفارش limit #" +
+                       IntegerToString((long)gLastOrderTicket) + " در " + DoubleToString(entry, digits) +
+                       "، حد ضرر " + DoubleToString(sl, digits) + "، هدف " + DoubleToString(tp, digits);
          Print(line);
+         LogSession(today, line);
+         gLastDecision = line;
+         if(InpAlertOnTrade)
+         {
+            string msg = "VahidBot: " + sym + " " + sigName + " | حجم " + DoubleToString(vol, VolumeDigits(sym)) +
+                         " | ورود " + DoubleToString(entry, digits) + " | حد ضرر " + DoubleToString(sl, digits) +
+                         " | هدف " + DoubleToString(tp, digits);
+            Alert(msg);
+            if(InpSendPush) SendNotification(msg);
+         }
       }
       else
       {
          skipped++;
-         line = "- " + sym + ": " + sigName + " | " + common + " | ثبت سفارش ناموفق: " +
-                gLastRetdesc + " (کد " + IntegerToString((int)rc) + ")";
-         AddLine(rl, line);
+         string line = "- " + sym + ": " + sigName + " | " + info + " | ثبت سفارش ناموفق: " +
+                       gLastRetdesc + " (کد " + IntegerToString((int)gLastRetcode) + ")";
          Print(line);
+         LogSession(today, line);
+         gLastDecision = line;
       }
    }
 
-   AddLine(rl, "");
-   double realizedNow = RealizedToday();
-   AddLine(rl, "جمع‌بندی: " + IntegerToString(checked) + " نماد بررسی شد، " + IntegerToString(placedCount) +
-                " معامله ثبت شد، " + IntegerToString(skipped) + " رد شد");
-   AddLine(rl, "سود/زیان محقق‌شدهٔ امروز: " + FaMoney(realizedNow) + " " + ccy +
-                " · پوزیشن باز: " + IntegerToString(CountOpenPositions()) +
-                " · سفارش در انتظار: " + IntegerToString(CountPendingOrders()));
-   AddLine(rl, "");
-   AddLine(rl, "این گزارش خودکار و فقط برای اطلاع شماست؛ توصیهٔ سرمایه‌گذاری نیست و مسئولیت معاملات با خودتان است.");
-
-   string full = JoinLines(rl, "\r\n");
-   Print(full);
-   WriteReportFile(today, rl);
-   SendReportEmail(rl);
-
-   if(placedCount > 0)
-   {
-      string msg = "VahidBot: " + IntegerToString(placedCount) + " سفارش limit ثبت شد (" +
-                   (InpDryRun ? "آزمون خشک" : "واقعی") + ")";
-      if(InpAlertOnTrade) Alert(msg);
-      if(InpSendPush) SendNotification(msg);
-   }
-
-   GlobalVariableSet(GV_LASTDAY, (double)today);
-   gLastInfo = "آخرین اجرا: " + FaClock(TimeTradeServer()) + " · " + IntegerToString(placedCount) + " معامله";
+   string summary = "جمع‌بندی بررسی: " + IntegerToString(gSymbolCount) + " نماد · " + IntegerToString(placed) +
+                    " سفارش/آزمون · " + IntegerToString(skipped) + " رد شد · سود امروز " +
+                    FaMoney(RealizedToday()) + " از هدف " + FaMoney(goal);
+   Print(summary);
    UpdatePanel();
 }
 
-int TodayKey()
+//+------------------------------------------------------------------+
+//| گزارش پایان سشن نیویورک                                             |
+//+------------------------------------------------------------------+
+void SendSessionReport(int day)
 {
-   MqlDateTime dt;
-   TimeToStruct(TimeTradeServer(), dt);
-   return dt.year * 10000 + dt.mon * 100 + dt.day;
-}
+   double balance = AccountInfoDouble(ACCOUNT_BALANCE);
+   string ccy = AccountInfoString(ACCOUNT_CURRENCY);
+   double balStart = 0.0;
+   if(GlobalVariableCheck(GV_BALDAY) && (int)GlobalVariableGet(GV_BALDAY) == day)
+      balStart = GlobalVariableGet(GV_BALVAL);
+   if(!(balStart > 0.0)) balStart = balance;
 
-//+------------------------------------------------------------------+
-//| لغو سفارش‌های limit پرنشدهٔ قدیمی                                  |
-//+------------------------------------------------------------------+
-void ExpireOldOrders()
-{
-   if(InpOrderExpireHours <= 0) return;
-   datetime now = TimeTradeServer();
-   for(int i = OrdersTotal() - 1; i >= 0; i--)
+   double realized = RealizedOnDay(day);
+   double goal = DailyGoal(day, balStart);
+   double avg7 = AvgDailyProfit(7, day);
+   double floating = FloatingPnl();
+   double goalPct = (goal > 0.0) ? realized / goal * 100.0 : 0.0;
+
+   string lines[];
+   ArrayResize(lines, 0);
+   AddLine(lines, "گزارش پایان سشن نیویورک — " + FaDate(TimeTradeServer()) + " ساعت " + FaClock(TimeTradeServer()));
+   AddLine(lines, "بروکر: " + AccountInfoString(ACCOUNT_COMPANY) + " · حساب: " + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)) +
+                  " · سرور: " + AccountInfoString(ACCOUNT_SERVER));
+   AddLine(lines, "موجودی: " + FaMoney(balance) + " " + ccy + " · موجودی ابتدای روز: " + FaMoney(balStart) + " " + ccy);
+   AddLine(lines, "هدف سود روزانه: " + FaMoney(goal) + " " + ccy);
+   AddLine(lines, "سود/زیان محقق‌شده: " + FaMoney(realized) + " " + ccy + " (" + Fa1(goalPct) + "٪ هدف)" +
+                  (realized >= goal ? " — هدف سود روزانه محقق شد ✓" : ""));
+   AddLine(lines, "سود/زیان شناور پوزیشن‌های باز: " + FaMoney(floating) + " " + ccy);
+   AddLine(lines, "معاملات امروز: " + IntegerToString(TradesTodayCount()) +
+                  " · پوزیشن باز: " + IntegerToString(CountOpenPositions()) +
+                  " · سفارش در انتظار: " + IntegerToString(CountPendingOrders()));
+   AddLine(lines, "میانگین سود روزانهٔ ۷ روز اخیر: " + FaMoney(avg7) + " " + ccy);
+   AddLine(lines, "");
+   AddLine(lines, "— رویدادهای سشن —");
+
+   int h = FileOpen(SessionLogName(day), FILE_READ|FILE_TXT|FILE_UNICODE);
+   if(h != INVALID_HANDLE)
    {
-      ulong tk = OrderGetTicket(i);
-      if(tk == 0) continue;
-      if(OrderGetInteger(ORDER_MAGIC) != InpMagic) continue;
-      ENUM_ORDER_TYPE ot = (ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE);
-      if(ot != ORDER_TYPE_BUY_LIMIT && ot != ORDER_TYPE_SELL_LIMIT) continue;
-      datetime setup = (datetime)OrderGetInteger(ORDER_TIME_SETUP);
-      if(now - setup >= (datetime)InpOrderExpireHours * 3600)
+      int shown = 0;
+      while(!FileIsEnding(h) && shown < 140)
       {
-         string sym = OrderGetString(ORDER_SYMBOL);
-         if(DeleteTicket(tk))
-            PrintFormat("سفارش limit پرنشدهٔ %s پس از %d ساعت لغو شد", sym, InpOrderExpireHours);
+         string s = FileReadString(h);
+         if(s != "") { AddLine(lines, s); shown++; }
       }
+      FileClose(h);
+      if(shown >= 140) AddLine(lines, "… (ادامه در فایل)");
+   }
+   else
+   {
+      AddLine(lines, "(رویدادی ثبت نشده)");
+   }
+   AddLine(lines, "");
+   AddLine(lines, "این گزارش خودکار و فقط برای اطلاع شماست؛ توصیهٔ سرمایه‌گذاری نیست.");
+
+   string body = JoinLines(lines, "\r\n");
+   Print(body);
+
+   if(InpSaveReportFile)
+   {
+      string name = StringFormat("%s\\Report_%d.txt", DIR_NAME, day);
+      int f = FileOpen(name, FILE_WRITE|FILE_TXT|FILE_UNICODE);
+      if(f != INVALID_HANDLE)
+      {
+         for(int i = 0; i < ArraySize(lines); i++) FileWriteString(f, lines[i] + "\r\n");
+         FileClose(f);
+         PrintFormat("گزارش ذخیره شد: MQL5/Files/%s", name);
+      }
+   }
+
+   AppendDaily(day, realized, goal);
+
+   if(InpSendEmail)
+   {
+      string subj = "گزارش پایان سشن نیویورک — " + FaDate(TimeTradeServer()) + " — سود " + FaMoney(realized);
+      if(!SendMail(subj, body))
+         PrintFormat("ارسال ایمیل نشد: خطای %d (ابزارها ← تنظیمات ← ایمیل)", GetLastError());
+      else
+         Print("ایمیل گزارش پایان سشن ارسال شد");
+   }
+   if(InpSendPush)
+   {
+      string msg = "VahidBot: گزارش پایان سشن — سود امروز " + FaMoney(realized) + " از هدف " + FaMoney(goal);
+      SendNotification(msg);
    }
 }
 
 //+------------------------------------------------------------------+
-//| رویدادهای چارت: دکمهٔ توقف اضطراری                                   |
+//| خودآزمون منطق در شروع                                              |
+//+------------------------------------------------------------------+
+void SelfTest()
+{
+   int total = 0, fails = 0;
+   string msg = "";
+
+   // ۱) سری مصنوعی صعودی با نوسان ملایم
+   int n = 100;
+   MqlRates up[];
+   ArrayResize(up, n);
+   for(int i = 0; i < n; i++)
+   {
+      double base = 100.0 + i * 0.5 + MathSin(i * 0.9) * 0.25;
+      up[i].open = base;
+      up[i].close = base + 0.2;
+      up[i].high = base + 0.55;
+      up[i].low = base - 0.3;
+      up[i].tick_volume = 1000 + i * 5;
+      up[i].time = (datetime)(1600000000 + i * 86400);
+   }
+   MqlRates none[];
+   SigResult res;
+   total++;
+   if(EvalSeries(up, none, res) && res.side == 1 && res.confidence > 0)
+   {
+      msg += " [صعودی: خرید " + IntegerToString(res.confidence) + "٪ ✓]";
+   }
+   else
+   {
+      fails++;
+      msg += " [صعودی: ناموفق ✗]";
+   }
+
+   // ۲) سری مصنوعی نزولی
+   MqlRates dn[];
+   ArrayResize(dn, n);
+   for(int i = 0; i < n; i++)
+   {
+      double base = 200.0 - i * 0.5 + MathSin(i * 0.9) * 0.25;
+      dn[i].open = base;
+      dn[i].close = base - 0.2;
+      dn[i].high = base + 0.3;
+      dn[i].low = base - 0.55;
+      dn[i].tick_volume = 1000 + i * 5;
+      dn[i].time = (datetime)(1600000000 + i * 86400);
+   }
+   total++;
+   if(EvalSeries(dn, none, res) && res.side == -1 && res.confidence > 0)
+   {
+      msg += " [نزولی: فروش " + IntegerToString(res.confidence) + "٪ ✓]";
+   }
+   else
+   {
+      fails++;
+      msg += " [نزولی: ناموفق ✗]";
+   }
+
+   // ۳) ریسک با جبران ضرر
+   double goalT = 100.0;
+   double rBase = RiskAmountToday(10000.0, goalT, 0.0);
+   double rLoss = RiskAmountToday(10000.0, goalT, -50.0);
+   double rDone = RiskAmountToday(10000.0, goalT, 120.0);
+   total++;
+   if(rBase > 0.0 && rLoss > rBase && rDone == 0.0)
+   {
+      msg += " [جبران ضرر: " + FaMoney(rBase) + " ← " + FaMoney(rLoss) + " ✓]";
+   }
+   else
+   {
+      fails++;
+      msg += " [جبران ضرر: ناموفق ✗]";
+   }
+
+   // ۴) حجم با ریسک مثبت
+   total++;
+   double symVol = CalcVolume(_Symbol, 1, SymbolInfoDouble(_Symbol, SYMBOL_ASK), 100.0 * _Point, 25.0, AccountInfoDouble(ACCOUNT_MARGIN_FREE));
+   if(symVol > 0.0)
+   {
+      msg += " [حجم " + DoubleToString(symVol, VolumeDigits(_Symbol)) + " ✓]";
+   }
+   else
+   {
+      msg += " [حجم صفر — اطلاعات حجم/تیک نماد " + _Symbol + " را بررسی کنید]";
+   }
+
+   PrintFormat("خودآزمون VahidBot %s — %s%s", BOT_VERSION, fails == 0 ? "موفق ✓" : "ناموفق ✗", msg);
+   if(fails > 0) Print("هشدار: خودآزمون ناموفق بود؛ در صورت نیاز ورودی‌ها را بررسی کنید");
+}
+
+//+------------------------------------------------------------------+
+//| پنل روی چارت                                                     |
+//+------------------------------------------------------------------+
+void MakeLabel(string name, int y)
+{
+   if(ObjectFind(0, name) >= 0) return;
+   ObjectCreate(0, name, OBJ_LABEL, 0, 0, 0);
+   ObjectSetInteger(0, name, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+   ObjectSetInteger(0, name, OBJPROP_XDISTANCE, 10);
+   ObjectSetInteger(0, name, OBJPROP_YDISTANCE, y);
+   ObjectSetInteger(0, name, OBJPROP_FONTSIZE, 9);
+   ObjectSetInteger(0, name, OBJPROP_COLOR, clrGold);
+   ObjectSetString(0, name, OBJPROP_FONT, "Tahoma");
+}
+
+void CreatePanel()
+{
+   if(!InpShowPanel) return;
+   MakeLabel(LBL_INFO1, 20);
+   MakeLabel(LBL_INFO2, 38);
+   MakeLabel(LBL_INFO3, 56);
+   ObjectSetString(0, LBL_INFO1, OBJPROP_TEXT, "VahidBot " + BOT_VERSION);
+   if(ObjectFind(0, BTN_STOP) < 0)
+   {
+      ObjectCreate(0, BTN_STOP, OBJ_BUTTON, 0, 0, 0);
+      ObjectSetInteger(0, BTN_STOP, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+      ObjectSetInteger(0, BTN_STOP, OBJPROP_XDISTANCE, 10);
+      ObjectSetInteger(0, BTN_STOP, OBJPROP_YDISTANCE, 80);
+      ObjectSetInteger(0, BTN_STOP, OBJPROP_XSIZE, 150);
+      ObjectSetInteger(0, BTN_STOP, OBJPROP_YSIZE, 28);
+      ObjectSetInteger(0, BTN_STOP, OBJPROP_FONTSIZE, 9);
+      ObjectSetString(0, BTN_STOP, OBJPROP_FONT, "Tahoma");
+      ObjectSetInteger(0, BTN_STOP, OBJPROP_BGCOLOR, clrFireBrick);
+      ObjectSetInteger(0, BTN_STOP, OBJPROP_COLOR, clrWhite);
+   }
+   if(ObjectFind(0, BTN_RUN) < 0)
+   {
+      ObjectCreate(0, BTN_RUN, OBJ_BUTTON, 0, 0, 0);
+      ObjectSetInteger(0, BTN_RUN, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+      ObjectSetInteger(0, BTN_RUN, OBJPROP_XDISTANCE, 10);
+      ObjectSetInteger(0, BTN_RUN, OBJPROP_YDISTANCE, 112);
+      ObjectSetInteger(0, BTN_RUN, OBJPROP_XSIZE, 150);
+      ObjectSetInteger(0, BTN_RUN, OBJPROP_YSIZE, 28);
+      ObjectSetInteger(0, BTN_RUN, OBJPROP_FONTSIZE, 9);
+      ObjectSetString(0, BTN_RUN, OBJPROP_FONT, "Tahoma");
+      ObjectSetInteger(0, BTN_RUN, OBJPROP_BGCOLOR, clrSeaGreen);
+      ObjectSetInteger(0, BTN_RUN, OBJPROP_COLOR, clrWhite);
+      ObjectSetString(0, BTN_RUN, OBJPROP_TEXT, "اجرای بررسی روزانه");
+      ObjectSetString(0, BTN_RUN, OBJPROP_TOOLTIP, "اجرای فوری بررسی روزانه روی همهٔ نمادهای فهرست");
+   }
+   UpdatePanel();
+}
+
+void UpdatePanel()
+{
+   if(!InpShowPanel) return;
+   string stopTxt = gEmergencyStop ? "خاموش کردن توقف" : "توقف اضطراری";
+   ObjectSetString(0, BTN_STOP, OBJPROP_TEXT, stopTxt);
+   ObjectSetString(0, BTN_STOP, OBJPROP_TOOLTIP, gEmergencyStop ? "توقف اضطراری روشن است؛ برای ادامه کلیک کنید" : "لغو سفارش‌های ورود در انتظار و توقف بررسی خودکار");
+
+   string hhmm = HhmmNow();
+   string sess;
+   if(!InpUseSession) sess = "بدون محدودیت سشن";
+   else if(gEmergencyStop) sess = "توقف اضطراری";
+   else if(hhmm < gSessStart) sess = "در انتظار شروع سشن نیویورک (" + gSessStart + ")";
+   else if(hhmm < gSessEnd) sess = "سشن نیویورک باز است (تا " + gSessEnd + ")";
+   else sess = "سشن نیویورک تمام شده (" + gSessEnd + ")";
+   ObjectSetString(0, LBL_INFO1, OBJPROP_TEXT, "VahidBot " + BOT_VERSION + " | " + sess);
+
+   double balance = AccountInfoDouble(ACCOUNT_BALANCE);
+   string ccy = AccountInfoString(ACCOUNT_CURRENCY);
+   double balStart = DayStartBalance(Ymd(0), balance);
+   double goal = DailyGoal(Ymd(0), balStart);
+   double realized = RealizedToday();
+   double pct = (goal > 0.0) ? realized / goal * 100.0 : 0.0;
+   string algo = (TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) != 0 && AccountInfoInteger(ACCOUNT_TRADE_ALLOWED) != 0) ? "روشن ✓" : "خاموش";
+   ObjectSetString(0, LBL_INFO2, OBJPROP_TEXT,
+                   (InpDryRun ? "آزمون خشک" : "واقعی") + " | Algo Trading: " + algo +
+                   " | نماد: " + IntegerToString(gSymbolCount) +
+                   " | باز: " + IntegerToString(CountOpenPositions()) +
+                   " | در انتظار: " + IntegerToString(CountPendingOrders()));
+
+   ObjectSetString(0, LBL_INFO3, OBJPROP_TEXT,
+                   "هدف روزانه: " + FaMoney(goal) + " " + ccy +
+                   " | سود امروز: " + FaMoney(realized) + " (" + Fa1(pct) + "٪)" +
+                   " | میانگین ۷ روز: " + FaMoney(AvgDailyProfit(7, Ymd(0))));
+   ChartRedraw();
+}
+
+//+------------------------------------------------------------------+
+//| رویدادهای چارت: دکمه‌ها                                             |
 //+------------------------------------------------------------------+
 void OnChartEvent(const int id, const long &lparam, const double &dparam, const string &sparam)
 {
@@ -1077,10 +1443,7 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
          Alert("VahidBot: توقف اضطراری روشن است؛ برای اجرا اول آن را خاموش کنید");
          return;
       }
-      if(!TerminalInfoInteger(TERMINAL_TRADE_ALLOWED))
-         Print("توجه: اجازهٔ معامله در متاتریدر روشن نیست (Algo Trading)؛ تصمیم‌ها فقط ثبت می‌شوند");
-      Print("اجرای بررسی روزانه به‌صورت دستی شروع شد");
-      RunDailyCheck(true);
+      RunScan(true);
       return;
    }
    if(id == CHARTEVENT_OBJECT_CLICK && sparam == BTN_STOP)
@@ -1097,54 +1460,22 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
          gEmergencyStop = true;
          GlobalVariableSet(GV_STOP, 1.0);
          int c = CancelAllPending();
-         PrintFormat("توقف اضطراری فعال شد · %d سفارش ورود در انتظار لغو شد", c);
-         string msg = "VahidBot: توقف اضطراری فعال شد · " + IntegerToString(c) + " سفارش لغو شد";
-         if(InpAlertOnTrade) Alert(msg);
-         if(InpSendPush) SendNotification(msg);
+         string line = "توقف اضطراری فعال شد · " + IntegerToString(c) + " سفارش ورود در انتظار لغو شد";
+         Print(line);
+         LogSession(Ymd(0), line);
+         if(InpAlertOnTrade)
+         {
+            Alert("VahidBot: " + line);
+            if(InpSendPush) SendNotification("VahidBot: " + line);
+         }
       }
       UpdatePanel();
    }
 }
 
 //+------------------------------------------------------------------+
-//| OnInit / OnDeinit / OnTimer                                       |
+//| لیست نمادها                                                        |
 //+------------------------------------------------------------------+
-int OnInit()
-{
-   gAutoTime = TrimStr(InpAutoTime);
-   if(StringLen(gAutoTime) == 4 && StringGetCharacter(gAutoTime, 1) == ':') gAutoTime = "0" + gAutoTime;
-   if(StringLen(gAutoTime) != 5 || StringGetCharacter(gAutoTime, 2) != ':') gAutoTime = "09:30";
-
-   gEmergencyStop = (GlobalVariableCheck(GV_STOP) && GlobalVariableGet(GV_STOP) > 0.5);
-
-   gSymbolCount = 0;
-   ArrayResize(gSymbols, 0);
-
-   string parts[];
-   if(StringLen(InpSymbols) > 0)
-   {
-      int cnt = StringSplit(InpSymbols, ',', parts);
-      for(int i = 0; i < cnt; i++)
-      {
-         string s = TrimStr(parts[i]);
-         if(s == "") continue;
-         AddSymbolUnique(s);
-      }
-   }
-   if(InpUseChartSymbol) AddSymbolUnique(_Symbol);
-
-   if(InpSaveReportFile) FolderCreate("VahidBot");
-   if(InpShowPanel) CreatePanel();
-
-   EventSetTimer(5);
-
-   PrintFormat("VahidBot راه افتاد · %d نماد · حالت: %s · توقف اضطراری: %s",
-               gSymbolCount, InpDryRun ? "آزمون خشک" : "واقعی", gEmergencyStop ? "روشن" : "خاموش");
-   if(gSymbolCount == 0) Print("هیچ نمادی پیدا نشد — نام دقیق نمادها را از Market Watch در ورودی فهرست نمادها بگذارید");
-
-   return(INIT_SUCCEEDED);
-}
-
 void AddSymbolUnique(string s)
 {
    for(int i = 0; i < gSymbolCount; i++)
@@ -1159,6 +1490,73 @@ void AddSymbolUnique(string s)
    gSymbolCount++;
 }
 
+void BuildSymbolList()
+{
+   gSymbolCount = 0;
+   ArrayResize(gSymbols, 0);
+
+   if(InpSymbolMode == SYM_MODE_MANUAL)
+   {
+      string parts[];
+      if(StringLen(InpSymbols) > 0)
+      {
+         int cnt = StringSplit(InpSymbols, ',', parts);
+         for(int i = 0; i < cnt; i++)
+         {
+            string s = TrimStr(parts[i]);
+            if(s == "") continue;
+            AddSymbolUnique(s);
+         }
+      }
+   }
+   else
+   {
+      int total = SymbolsTotal(true); // نمادهای انتخاب‌شده در Market Watch
+      for(int i = 0; i < total; i++)
+      {
+         if(gSymbolCount >= InpMaxSymbols) break;
+         string s = SymbolName(i, true);
+         if(s == "") continue;
+         AddSymbolUnique(s);
+      }
+   }
+   if(InpUseChartSymbol) AddSymbolUnique(_Symbol);
+}
+
+//+------------------------------------------------------------------+
+//| OnInit / OnDeinit / OnTimer                                       |
+//+------------------------------------------------------------------+
+int OnInit()
+{
+   EnsureFolder();
+
+   if(InpSymbolMode != SYM_MODE_MANUAL && SymbolsTotal(true) == 0)
+      Print("Market Watch خالی است — چند نماد را در Market Watch باز کنید یا حالت «فهرست دستی» را با نام دقیق بروکر پر کنید");
+
+   gSessStart = NormHhmm(InpSessionStart);
+   if(gSessStart == "") gSessStart = "15:00";
+   gSessEnd = NormHhmm(InpSessionEnd);
+   if(gSessEnd == "") gSessEnd = "23:30";
+
+   gEmergencyStop = (GlobalVariableCheck(GV_STOP) && GlobalVariableGet(GV_STOP) > 0.5);
+   gLastScanDay = GlobalVariableCheck(GV_LASTDAY) ? (int)GlobalVariableGet(GV_LASTDAY) : 0;
+   gLastReportDay = GlobalVariableCheck(GV_RAPDAY) ? (int)GlobalVariableGet(GV_RAPDAY) : 0;
+   gSessionRanDay = GlobalVariableCheck(GV_SESSDAY) ? (int)GlobalVariableGet(GV_SESSDAY) : 0;
+
+   BuildSymbolList();
+   CreatePanel();
+
+   EventSetTimer(5);
+
+   PrintFormat("VahidBot %s راه افتاد · %d نماد · سشن نیویورک %s–%s (به وقت سرور) · %s · توقف اضطراری: %s",
+               BOT_VERSION, gSymbolCount, gSessStart, gSessEnd,
+               InpDryRun ? "آزمون خشک" : "واقعی", gEmergencyStop ? "روشن" : "خاموش");
+   PrintFormat("هدف روزانه: " + InpDailyTargetPct + "٪ موجودی ابتدای روز (یا " + InpAvgBoostPct + "٪ بالاتر از میانگین ۷ روز) · ریسک پایه " + InpRiskPct + "٪ · جبران تا " + InpRecoveryMaxMult + "×");
+
+   if(InpSelfTest) SelfTest();
+   return(INIT_SUCCEEDED);
+}
+
 void OnDeinit(const int reason)
 {
    EventKillTimer();
@@ -1168,7 +1566,7 @@ void OnDeinit(const int reason)
 
 void OnTick()
 {
-   // کار اصلی با تایمر انجام می‌شود؛ اینجا فقط اگر خواستید چیز اضافه‌ای اجرا شود
+   // کار اصلی با تایمر انجام می‌شود
 }
 
 void OnTimer()
@@ -1176,19 +1574,65 @@ void OnTimer()
    UpdatePanel();
    if(gEmergencyStop) return;
 
+   int today = Ymd(0);
+   int yday = Ymd(1);
+   datetime now = TimeTradeServer();
+   string hhmm = HhmmNow();
+
    ExpireOldOrders();
 
-   if(!InpAutoRun) return;
+   if(InpUseSession)
+   {
+      // گزارش سشن دیروز اگر متاتریدر هنگام پایان سشن بسته بود
+      if(gSessionRanDay == yday && gLastReportDay != yday)
+      {
+         SendSessionReport(yday);
+         gLastReportDay = yday;
+         GlobalVariableSet(GV_RAPDAY, (double)yday);
+      }
 
-   MqlDateTime dt;
-   TimeToStruct(TimeTradeServer(), dt);
-   string hhmm = StringFormat("%02d:%02d", dt.hour, dt.min);
-   if(hhmm < gAutoTime) return;
+      if(hhmm < gSessStart) return; // در انتظار شروع سشن
 
-   int today = TodayKey();
-   double last = GlobalVariableCheck(GV_LASTDAY) ? GlobalVariableGet(GV_LASTDAY) : 0;
-   if((int)last == today) return; // امروز قبلاً اجرا شده
+      if(hhmm >= gSessEnd)
+      {
+         // پایان سشن → گزارش
+         if(gSessionRanDay == today && gLastReportDay != today)
+         {
+            SendSessionReport(today);
+            gLastReportDay = today;
+            GlobalVariableSet(GV_RAPDAY, (double)today);
+         }
+         UpdatePanel();
+         return;
+      }
 
-   RunDailyCheck(false);
+      // داخل سشن
+      if(gLastScanDay != today)
+      {
+         gLastScanDay = today;
+         gSessionRanDay = today;
+         GlobalVariableSet(GV_LASTDAY, (double)today);
+         GlobalVariableSet(GV_SESSDAY, (double)today);
+         RunScan(true);
+         return;
+      }
+
+      if(InpScanEveryMin > 0 && (now - gLastScanAt) >= (datetime)(InpScanEveryMin * 60))
+      {
+         RunScan(false);
+         return;
+      }
+      return;
+   }
+
+   // بدون محدودیت سشن: یک بررسی در روز (بار اول که متاتریدر باز است)
+   if(gLastScanDay != today)
+   {
+      gLastScanDay = today;
+      gSessionRanDay = today;
+      GlobalVariableSet(GV_LASTDAY, (double)today);
+      GlobalVariableSet(GV_SESSDAY, (double)today);
+      RunScan(true);
+   }
 }
 //+------------------------------------------------------------------+
