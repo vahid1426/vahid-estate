@@ -1,11 +1,11 @@
 //+------------------------------------------------------------------+
 //|                                               VahidTradeBot.mq5  |
-//|   پلتفرم معامله — بات متاتریدر ۵ (نسخهٔ ۱.۲۰)                       |
-//|   سشن نیویورک خودکار · هدف سود روزانه با جبران ضرر · میانگین صعودی    |
+//|   پلتفرم معامله — بات متاتریدر ۵ (نسخهٔ ۱.۳۰)                       |
+//|   اسکالپ سودهای کوچک در سشن نیویورک · ورود دوباره پس از هر بستن      |
 //+------------------------------------------------------------------+
 #property copyright "Vahid"
 #property link      "https://vahid1426.github.io/vahid-estate/trade.html"
-#property version   "1.20"
+#property version   "1.30"
 #property description "بات معامله متاتریدر ۵: سشن نیویورک، هدف سود روزانه با جبران ضرر، میانگین سود روزانهٔ صعودی، سفارش limit با اسپردسنجی، گزارش پایان سشن به ایمیل."
 
 enum ENUM_SYMBOL_MODE
@@ -31,23 +31,27 @@ input group "سشن نیویورک (خودکار — به وقت نیویورک)
 input bool     InpUseSession          = true;      // فقط در سشن نیویورک ترید شود
 input string   InpNyStart             = "08:00";   // شروع سشن نیویورک (به وقت نیویورک)
 input string   InpNyEnd               = "17:00";   // پایان سشن نیویورک (به وقت نیویورک)
-input int      InpScanEveryMin        = 15;        // هر چند دقیقه بررسی شود
+input int      InpScanEveryMin        = 2;         // هر چند دقیقه بررسی شود (اسکالپ: ۲ دقیقه)
 
-input group "سیگنال و اسپرد"
-input int      InpMinConfidence       = 70;        // حداقل اطمینان (٪)
+input group "سیگنال، اسپرد و ورود کوتاه‌مدت"
+input int      InpMinConfidence       = 60;        // حداقل اطمینان (٪)
 input double   InpMinCostRatio        = 5.0;       // حداقل نسبت سود هدف به هزینه
 input double   InpMaxSpreadPct         = 0.10;      // حداکثر اسپرد مجاز (٪)
 input double   InpFeePct               = 0.0;       // کارمزد هر طرف (٪) — فارکس معمولاً ۰
+input ENUM_TIMEFRAMES InpEntryTf      = PERIOD_H1; // تایم‌فریم ورود (برای حد ضرر و هدف کوچک)
+input double   InpSlAtrMult           = 1.0;       // فاصلهٔ حد ضرر = این ضریب × ATR تایم‌فریم ورود
+input double   InpTpRR               = 1.2;       // هدف = این ضریب × فاصلهٔ حد ضرر
+input bool     InpRequireEntryConfirm = true;      // روند تایم‌فریم ورود هم‌جهت سیگنال باشد
 
 input group "هدف سود روزانه و ریسک"
 input double   InpDailyTargetPct       = 1.0;       // هدف سود روزانه (٪ موجودی)
 input double   InpAvgBoostPct          = 10.0;      // هدف روزانه چند ٪ بالاتر از میانگین ۷ روز اخیر
 input double   InpRiskPct              = 0.25;      // ریسک پایهٔ هر معامله (٪ موجودی)
 input double   InpRecoveryMaxMult      = 2.5;       // حداکثر ضریب ریسک در جبران ضرر
-input int      InpMaxOpenTrades        = 3;         // حداکثر پوزیشن باز و در انتظار هم‌زمان
-input int      InpMaxTradesPerDay      = 3;         // حداکثر معامله در روز
+input int      InpMaxOpenTrades        = 2;         // حداکثر پوزیشن باز و در انتظار هم‌زمان
+input int      InpMaxTradesPerDay      = 30;        // حداکثر معامله در روز (اسکالپ: چندین بار)
 input double   InpMaxDailyLossPct      = 3.0;       // حداکثر ضرر روزانه (٪ موجودی)
-input int      InpOrderExpireMin      = 30;        // لغو سفارش limit پرنشده پس از چند دقیقه
+input int      InpOrderExpireMin      = 10;        // لغو سفارش limit پرنشده پس از چند دقیقه
 
 input group "گزارش"
 input bool     InpSaveReportFile      = true;      // ذخیرهٔ گزارش‌ها در MQL5\Files\VahidBot
@@ -59,7 +63,7 @@ input bool     InpSelfTest            = true;      // خودآزمون منطق 
 //+------------------------------------------------------------------+
 //| ثابت‌ها                                                          |
 //+------------------------------------------------------------------+
-#define BOT_VERSION    "1.20"
+#define BOT_VERSION    "1.30"
 #define BTN_STOP       "VahidBot_StopBtn"
 #define BTN_RUN        "VahidBot_RunBtn"
 #define LBL_INFO1      "VahidBot_Info1"
@@ -504,6 +508,52 @@ double CalcAtrLast(const MqlRates &rates[], int period)
    atr /= period;
    for(int i = period; i < ArraySize(tr); i++) atr = (atr * (period - 1) + tr[i]) / period;
    return atr;
+}
+
+//+------------------------------------------------------------------+
+//| ATR روی تایم‌فریم ورود (کندل‌های بسته‌شده) — برای حد ضرر کوچک        |
+//+------------------------------------------------------------------+
+double AtrOnTimeframe(string sym, ENUM_TIMEFRAMES tf, int period)
+{
+   MqlRates r[];
+   ArraySetAsSeries(r, false);
+   int got = CopyRates(sym, tf, 1, period + 10, r);
+   if(got < period + 1) return 0.0;
+   return CalcAtrLast(r, period);
+}
+
+//+------------------------------------------------------------------+
+//| تأیید روند تایم‌فریم ورود (EMA20/EMA50 + RSI) هم‌جهت با سیگنال        |
+//+------------------------------------------------------------------+
+bool EntryConfirmed(string sym, int side)
+{
+   if(!InpRequireEntryConfirm) return true;
+   MqlRates r[];
+   ArraySetAsSeries(r, false);
+   int got = CopyRates(sym, InpEntryTf, 1, 120, r);
+   if(got < 60) return true; // دادهٔ کافی نیست → مانع ورود نشو
+   double closes[];
+   ArrayResize(closes, got);
+   for(int i = 0; i < got; i++) closes[i] = r[i].close;
+   double ema20[], ema50[], rsi[];
+   CalcEma(closes, 20, ema20);
+   CalcEma(closes, 50, ema50);
+   CalcRsi(closes, 14, rsi);
+   int last = got - 1;
+   double c = closes[last];
+   if(side == 1)
+   {
+      if(!(c > ema20[last] && ema20[last] > ema50[last])) return false;
+      if(rsi[last] > 75.0) return false;
+      return true;
+   }
+   if(side == -1)
+   {
+      if(!(c < ema20[last] && ema20[last] < ema50[last])) return false;
+      if(rsi[last] < 25.0) return false;
+      return true;
+   }
+   return false;
 }
 
 //+------------------------------------------------------------------+
@@ -978,7 +1028,7 @@ double RiskAmountToday(double balance, double goal, double realized)
 {
    if(realized >= goal) return 0.0; // هدف سود روزانه رسید
    double normal = balance * InpRiskPct / 100.0;
-   double need = (goal - realized) / 2.0; // با TP=2R هر برد ۲× ریسک می‌دهد
+   double need = (goal - realized) / MathMax(0.1, InpTpRR); // هر برد = TP×ریسک
    double risk = MathMax(normal, need);
    double cap = normal * InpRecoveryMaxMult;
    if(risk > cap) risk = cap;
@@ -1107,6 +1157,11 @@ void RunScan(bool kickoff)
          nLowConf++;
       }
       else if(!(ev.atr > 0.0)) { skipReason = "ATR محاسبه نشد"; nNoData++; }
+      else if(!EntryConfirmed(sym, ev.side))
+      {
+         skipReason = "روند تایم‌فریم ورود هم‌جهت نیست";
+         nBlocked++;
+      }
 
       long tmode = SymbolInfoInteger(sym, SYMBOL_TRADE_MODE);
       if(skipReason == "" && (tmode == SYMBOL_TRADE_MODE_DISABLED || tmode == SYMBOL_TRADE_MODE_CLOSEONLY))
@@ -1162,7 +1217,9 @@ void RunScan(bool kickoff)
       if(!(symPoint > 0.0)) symPoint = _Point;
       int stopsPts = (int)SymbolInfoInteger(sym, SYMBOL_TRADE_STOPS_LEVEL);
       double stopDist = (double)stopsPts * symPoint;
-      double atrDist = MathMax(ev.atr, stopDist);
+      double entryAtr = AtrOnTimeframe(sym, InpEntryTf, 14);
+      if(!(entryAtr > 0.0)) entryAtr = ev.atr;
+      double atrDist = MathMax(entryAtr * InpSlAtrMult, stopDist);
       int digits = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
 
       double entry = 0.0, sl = 0.0, tp = 0.0, tpPct = 0.0, roundTrip = 0.0, costRatio = 0.0, vol = 0.0, riskAmt = 0.0;
@@ -1173,14 +1230,14 @@ void RunScan(bool kickoff)
             entry = bid;
             if(ask - entry < stopDist) entry = ask - stopDist;
             sl = entry - atrDist;
-            tp = entry + 2.0 * atrDist;
+            tp = entry + InpTpRR * atrDist;
          }
          else
          {
             entry = ask;
             if(entry - bid < stopDist) entry = bid + stopDist;
             sl = entry + atrDist;
-            tp = entry - 2.0 * atrDist;
+            tp = entry - InpTpRR * atrDist;
          }
          entry = NormalizeDouble(entry, digits);
          sl = NormalizeDouble(sl, digits);
