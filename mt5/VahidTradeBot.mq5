@@ -1,12 +1,12 @@
 //+------------------------------------------------------------------+
 //|                                               VahidTradeBot.mq5  |
-//|   پلتفرم معامله — بات متاتریدر ۵ (نسخهٔ ۱.۳۰)                       |
-//|   اسکالپ سودهای کوچک در سشن نیویورک · ورود دوباره پس از هر بستن      |
+//|   پلتفرم معامله — بات متاتریدر ۵ (نسخهٔ ۱.۴۰)                       |
+//|   اسکالپ ۵ دقیقه‌ای · نرخ برد هدف ۵۰٪ · ورود دوباره پس از هر بستن    |
 //+------------------------------------------------------------------+
 #property copyright "Vahid"
 #property link      "https://vahid1426.github.io/vahid-estate/trade.html"
-#property version   "1.30"
-#property description "بات معامله متاتریدر ۵: سشن نیویورک، هدف سود روزانه با جبران ضرر، میانگین سود روزانهٔ صعودی، سفارش limit با اسپردسنجی، گزارش پایان سشن به ایمیل."
+#property version   "1.40"
+#property description "بات معامله متاتریدر ۵: سشن نیویورک، اسکالپ تایم‌فریم ۵ دقیقه، هدف سود روزانه با جبران ضرر، سفارش limit با اسپردسنجی، گزارش پایان سشن به ایمیل."
 
 enum ENUM_SYMBOL_MODE
 {
@@ -38,10 +38,13 @@ input int      InpMinConfidence       = 60;        // حداقل اطمینان 
 input double   InpMinCostRatio        = 5.0;       // حداقل نسبت سود هدف به هزینه
 input double   InpMaxSpreadPct         = 0.10;      // حداکثر اسپرد مجاز (٪)
 input double   InpFeePct               = 0.0;       // کارمزد هر طرف (٪) — فارکس معمولاً ۰
-input ENUM_TIMEFRAMES InpEntryTf      = PERIOD_H1; // تایم‌فریم ورود (برای حد ضرر و هدف کوچک)
-input double   InpSlAtrMult           = 1.0;       // فاصلهٔ حد ضرر = این ضریب × ATR تایم‌فریم ورود
-input double   InpTpRR               = 1.2;       // هدف = این ضریب × فاصلهٔ حد ضرر
+input ENUM_TIMEFRAMES InpEntryTf      = PERIOD_M5; // تایم‌فریم ورود (۵ دقیقه — اسکالپ)
+input double   InpSlAtrMult           = 2.0;       // فاصلهٔ حد ضرر = این ضریب × ATR تایم‌فریم ورود
+input double   InpTpRR               = 1.0;       // هدف = این ضریب × فاصلهٔ حد ضرر (۱ = برد و باخت برابر → نرخ برد ۵۰٪)
 input bool     InpRequireEntryConfirm = true;      // روند تایم‌فریم ورود هم‌جهت سیگنال باشد
+input double   InpTargetWinRatePct    = 50.0;      // نرخ برد هدف روزانه (٪)
+input int      InpWinRateMinTrades    = 4;         // حداقل معاملهٔ بسته‌شدهٔ امروز برای سنجش نرخ برد
+input int      InpWinRateBoostPct     = 10;        // اگر نرخ برد امروز از هدف کمتر شد، حداقل اطمینان این‌قدر بالا برود
 
 input group "هدف سود روزانه و ریسک"
 input double   InpDailyTargetPct       = 1.0;       // هدف سود روزانه (٪ موجودی)
@@ -51,7 +54,7 @@ input double   InpRecoveryMaxMult      = 2.5;       // حداکثر ضریب ر�
 input int      InpMaxOpenTrades        = 2;         // حداکثر پوزیشن باز و در انتظار هم‌زمان
 input int      InpMaxTradesPerDay      = 30;        // حداکثر معامله در روز (اسکالپ: چندین بار)
 input double   InpMaxDailyLossPct      = 3.0;       // حداکثر ضرر روزانه (٪ موجودی)
-input int      InpOrderExpireMin      = 10;        // لغو سفارش limit پرنشده پس از چند دقیقه
+input int      InpOrderExpireMin      = 5;         // لغو سفارش limit پرنشده پس از چند دقیقه
 
 input group "گزارش"
 input bool     InpSaveReportFile      = true;      // ذخیرهٔ گزارش‌ها در MQL5\Files\VahidBot
@@ -63,7 +66,7 @@ input bool     InpSelfTest            = true;      // خودآزمون منطق 
 //+------------------------------------------------------------------+
 //| ثابت‌ها                                                          |
 //+------------------------------------------------------------------+
-#define BOT_VERSION    "1.30"
+#define BOT_VERSION    "1.40"
 #define BTN_STOP       "VahidBot_StopBtn"
 #define BTN_RUN        "VahidBot_RunBtn"
 #define LBL_INFO1      "VahidBot_Info1"
@@ -1003,6 +1006,48 @@ int TradesTodayCount()
 }
 
 //+------------------------------------------------------------------+
+//| آمار معاملات بسته‌شدهٔ امروز (برد/باخت) برای نرخ برد                  |
+//+------------------------------------------------------------------+
+void TodayTradeStats(int &wins, int &losses)
+{
+   wins = 0;
+   losses = 0;
+   int dayKey = Ymd(0);
+   datetime from = NyDayStartServer(dayKey);
+   datetime to = from + 86400;
+   if(!HistorySelect(from - 60, to + 60)) return;
+   int total = HistoryDealsTotal();
+   for(int i = 0; i < total; i++)
+   {
+      ulong tk = HistoryDealGetTicket(i);
+      if(tk == 0) continue;
+      if(HistoryDealGetInteger(tk, DEAL_MAGIC) != InpMagic) continue;
+      datetime t = (datetime)HistoryDealGetInteger(tk, DEAL_TIME);
+      if(t < from || t >= to) continue;
+      ENUM_DEAL_ENTRY en = (ENUM_DEAL_ENTRY)HistoryDealGetInteger(tk, DEAL_ENTRY);
+      if(en != DEAL_ENTRY_OUT && en != DEAL_ENTRY_OUT_BY) continue;
+      double p = HistoryDealGetDouble(tk, DEAL_PROFIT) + HistoryDealGetDouble(tk, DEAL_COMMISSION) + HistoryDealGetDouble(tk, DEAL_SWAP);
+      if(p > 0.0) wins++;
+      else if(p < 0.0) losses++;
+   }
+}
+
+double WinRateToday()
+{
+   int w = 0, l = 0;
+   TodayTradeStats(w, l);
+   if(w + l <= 0) return 0.0;
+   return (double)w / (double)(w + l) * 100.0;
+}
+
+string TfName(ENUM_TIMEFRAMES tf)
+{
+   string s = EnumToString(tf);
+   if(StringFind(s, "PERIOD_", 0) == 0) s = StringSubstr(s, 7);
+   return s;
+}
+
+//+------------------------------------------------------------------+
 //| هدف سود روزانه + جبران ضرر                                          |
 //+------------------------------------------------------------------+
 double DayStartBalance(int today, double balance)
@@ -1104,6 +1149,12 @@ void RunScan(bool kickoff)
                    (AccountInfoInteger(ACCOUNT_TRADE_ALLOWED) != 0) &&
                    (MQLInfoInteger(MQL_TRADE_ALLOWED) != 0);
 
+   // نرخ برد هدف: اگر امروز نرخ برد از هدف کمتر شد، فقط سیگنال‌های قوی‌تر پذیرفته می‌شوند
+   int winsToday = 0, lossesToday = 0;
+   TodayTradeStats(winsToday, lossesToday);
+   int closedToday = winsToday + lossesToday;
+   double winRate = (closedToday > 0) ? (double)winsToday / (double)closedToday * 100.0 : 0.0;
+
    string lines[];
    ArrayResize(lines, 0);
    if(kickoff)
@@ -1117,6 +1168,9 @@ void RunScan(bool kickoff)
       AddLine(lines, "حالت: " + (InpDryRun ? "آزمون خشک" : "واقعی") +
                     (canTrade ? "" : " · اجازهٔ معامله در متاتریدر روشن نیست (Algo Trading)") +
                     " · نمادها: " + IntegerToString(gSymbolCount));
+      AddLine(lines, "تایم‌فریم ورود: " + TfName(InpEntryTf) + " · نرخ برد امروز: " +
+                    (winsToday + lossesToday > 0 ? Fa1(winRate) + "٪ (" + IntegerToString(winsToday) + " برد / " + IntegerToString(lossesToday) + " باخت)" : "هنوز معاملهٔ بسته‌شده‌ای نیست") +
+                    " · نرخ برد هدف: " + Fa1(InpTargetWinRatePct) + "٪");
       string full = JoinLines(lines, "\r\n");
       Print(full);
       LogSession(today, full);
@@ -1131,6 +1185,16 @@ void RunScan(bool kickoff)
    int placed = 0, skipped = 0;
    int tradesToday = TradesTodayCount();
    int nNoData = 0, nWait = 0, nLowConf = 0, nSpread = 0, nBlocked = 0, nFailed = 0;
+
+   int minConf = InpMinConfidence;
+   if(InpWinRateBoostPct > 0 && closedToday >= InpWinRateMinTrades && winRate < InpTargetWinRatePct)
+   {
+      minConf = MathMin(100, InpMinConfidence + InpWinRateBoostPct);
+      string wmsg = "نرخ برد امروز " + Fa1(winRate) + "٪ (کمتر از هدف " + Fa1(InpTargetWinRatePct) +
+                    "٪) — حداقل اطمینان به " + IntegerToString(minConf) + "٪ بالا رفت";
+      Print(wmsg);
+      LogSession(today, wmsg);
+   }
 
    for(int si = 0; si < gSymbolCount; si++)
    {
@@ -1151,9 +1215,9 @@ void RunScan(bool kickoff)
       string sigName = (ev.side == 1) ? "خرید" : ((ev.side == -1) ? "فروش" : "صبر");
 
       if(ev.side == 0) { skipReason = "سیگنال روشن نیست"; nWait++; }
-      else if(ev.confidence < InpMinConfidence)
+      else if(ev.confidence < minConf)
       {
-         skipReason = "اطمینان " + IntegerToString(ev.confidence) + "٪ کمتر از حداقل " + IntegerToString(InpMinConfidence) + "٪ است";
+         skipReason = "اطمینان " + IntegerToString(ev.confidence) + "٪ کمتر از حداقل " + IntegerToString(minConf) + "٪ است";
          nLowConf++;
       }
       else if(!(ev.atr > 0.0)) { skipReason = "ATR محاسبه نشد"; nNoData++; }
@@ -1396,6 +1460,12 @@ void SendSessionReport(int day)
    AddLine(lines, "معاملات امروز: " + IntegerToString(TradesTodayCount()) +
                   " · پوزیشن باز: " + IntegerToString(CountOpenPositions()) +
                   " · سفارش در انتظار: " + IntegerToString(CountPendingOrders()));
+   {
+      int rw = 0, rl = 0;
+      TodayTradeStats(rw, rl);
+      string wrTxt = (rw + rl > 0) ? Fa1((double)rw / (double)(rw + rl) * 100.0) + "٪ (" + IntegerToString(rw) + " برد / " + IntegerToString(rl) + " باخت)" : "—";
+      AddLine(lines, "نرخ برد امروز: " + wrTxt + " · نرخ برد هدف: " + Fa1(InpTargetWinRatePct) + "٪");
+   }
    AddLine(lines, "میانگین سود روزانهٔ ۷ روز اخیر: " + FaMoney(avg7) + " " + ccy);
    AddLine(lines, "");
    AddLine(lines, "— رویدادهای سشن —");
@@ -1628,10 +1698,14 @@ void UpdatePanel()
                    " | باز: " + IntegerToString(CountOpenPositions()) +
                    " | در انتظار: " + IntegerToString(CountPendingOrders()));
 
+   int pw = 0, pl = 0;
+   TodayTradeStats(pw, pl);
+   string wrPanel = (pw + pl > 0) ? " | برد امروز: " + Fa1((double)pw / (double)(pw + pl) * 100.0) + "٪ (" +
+                                   IntegerToString(pw) + "/" + IntegerToString(pw + pl) + ")" : "";
    ObjectSetString(0, LBL_INFO3, OBJPROP_TEXT,
                    "هدف روزانه: " + FaMoney(goal) + " " + ccy +
                    " | سود امروز: " + FaMoney(realized) + " (" + Fa1(pct) + "٪)" +
-                   " | میانگین ۷ روز: " + FaMoney(AvgDailyProfit(7, Ymd(0))));
+                   " | میانگین ۷ روز: " + FaMoney(AvgDailyProfit(7, Ymd(0))) + wrPanel);
    ChartRedraw();
 }
 
