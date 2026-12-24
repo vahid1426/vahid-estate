@@ -1,11 +1,11 @@
 //+------------------------------------------------------------------+
 //|                                               VahidTradeBot.mq5  |
-//|   پلتفرم معامله — بات متاتریدر ۵ (نسخهٔ ۱.۱۰)                       |
-//|   سشن نیویورک · هدف سود روزانه با جبران ضرر · میانگین سود صعودی      |
+//|   پلتفرم معامله — بات متاتریدر ۵ (نسخهٔ ۱.۲۰)                       |
+//|   سشن نیویورک خودکار · هدف سود روزانه با جبران ضرر · میانگین صعودی    |
 //+------------------------------------------------------------------+
 #property copyright "Vahid"
 #property link      "https://vahid1426.github.io/vahid-estate/trade.html"
-#property version   "1.10"
+#property version   "1.20"
 #property description "بات معامله متاتریدر ۵: سشن نیویورک، هدف سود روزانه با جبران ضرر، میانگین سود روزانهٔ صعودی، سفارش limit با اسپردسنجی، گزارش پایان سشن به ایمیل."
 
 enum ENUM_SYMBOL_MODE
@@ -27,11 +27,11 @@ input int      InpSlippagePoints      = 20;        // لغزش مجاز (point)
 input bool     InpDryRun              = false;     // آزمون خشک (سفارش واقعی ثبت نشود)
 input bool     InpShowPanel           = true;      // پنل و دکمه‌ها روی چارت
 
-input group "سشن نیویورک (به وقت سرور متاتریدر)"
+input group "سشن نیویورک (خودکار — به وقت نیویورک)"
 input bool     InpUseSession          = true;      // فقط در سشن نیویورک ترید شود
-input string   InpSessionStart        = "15:00";   // شروع سشن نیویورک (به وقت سرور)
-input string   InpSessionEnd          = "23:30";   // پایان سشن نیویورک (به وقت سرور)
-input int      InpScanEveryMin        = 15;        // هر چند دقیقه در طول سشن بررسی شود
+input string   InpNyStart             = "08:00";   // شروع سشن نیویورک (به وقت نیویورک)
+input string   InpNyEnd               = "17:00";   // پایان سشن نیویورک (به وقت نیویورک)
+input int      InpScanEveryMin        = 15;        // هر چند دقیقه بررسی شود
 
 input group "سیگنال و اسپرد"
 input int      InpMinConfidence       = 70;        // حداقل اطمینان (٪)
@@ -59,7 +59,7 @@ input bool     InpSelfTest            = true;      // خودآزمون منطق 
 //+------------------------------------------------------------------+
 //| ثابت‌ها                                                          |
 //+------------------------------------------------------------------+
-#define BOT_VERSION    "1.10"
+#define BOT_VERSION    "1.20"
 #define BTN_STOP       "VahidBot_StopBtn"
 #define BTN_RUN        "VahidBot_RunBtn"
 #define LBL_INFO1      "VahidBot_Info1"
@@ -80,8 +80,8 @@ input bool     InpSelfTest            = true;      // خودآزمون منطق 
 string  gSymbols[];
 int     gSymbolCount = 0;
 bool    gEmergencyStop = false;
-string  gSessStart = "15:00";
-string  gSessEnd = "23:30";
+int     gNyStartMin = 480;   // 08:00 نیویورک
+int     gNyEndMin = 1020;    // 17:00 نیویورک
 ENUM_ORDER_TYPE_FILLING gFilling = ORDER_FILLING_FOK;
 uint    gLastRetcode = 0;
 string  gLastRetdesc = "";
@@ -90,6 +90,8 @@ datetime gLastScanAt = 0;
 int     gLastScanDay = 0;
 int     gLastReportDay = 0;
 int     gSessionRanDay = 0;
+datetime gRetryAt = 0;
+int     gRetryCount = 0;
 string  gLastDecision = "";
 string  gLastAction = "";
 
@@ -216,20 +218,76 @@ void PushReason(string &why[], string s)
 }
 
 //+------------------------------------------------------------------+
-//| زمان و روز                                                        |
+//| زمان و روز — بر پایهٔ وقت نیویورک (ساعت جهانی + تغییر ساعت تابستانی)   |
 //+------------------------------------------------------------------+
+int NthSunday(int year, int month, int n)
+{
+   MqlDateTime d;
+   d.year = year;
+   d.mon = month;
+   d.day = 1;
+   d.hour = 12;
+   d.min = 0;
+   d.sec = 0;
+   datetime t1 = StructToTime(d);
+   MqlDateTime e;
+   TimeToStruct(t1, e);
+   int dow = e.day_of_week;               // 0 = یکشنبه
+   int firstSun = 1 + ((7 - dow) % 7);
+   return firstSun + (n - 1) * 7;
+}
+
+bool IsUsDst(datetime gmt)
+{
+   MqlDateTime g;
+   TimeToStruct(gmt, g);
+   int y = g.year;
+   int marSun = NthSunday(y, 3, 2);       // دومین یکشنبهٔ مارس
+   int novSun = NthSunday(y, 11, 1);      // اولین یکشنبهٔ نوامبر
+   MqlDateTime a;
+   a.year = y; a.mon = 3; a.day = marSun; a.hour = 7; a.min = 0; a.sec = 0;
+   MqlDateTime b;
+   b.year = y; b.mon = 11; b.day = novSun; b.hour = 6; b.min = 0; b.sec = 0;
+   return (gmt >= StructToTime(a) && gmt < StructToTime(b));
+}
+
+datetime NowNy()
+{
+   datetime gmt = TimeGMT();
+   if(gmt < 1000000000) return TimeTradeServer(); // اگر ساعت جهانی در دسترس نبود
+   int off = IsUsDst(gmt) ? (-4 * 3600) : (-5 * 3600);
+   return gmt + off;
+}
+
+int NyOffsetSeconds()
+{
+   return (int)(TimeTradeServer() - NowNy());
+}
+
 int Ymd(int shiftDays)
 {
-   datetime t = TimeTradeServer() - (datetime)shiftDays * 86400;
+   datetime t = NowNy() - (datetime)shiftDays * 86400;
    MqlDateTime dt;
    TimeToStruct(t, dt);
    return dt.year * 10000 + dt.mon * 100 + dt.day;
 }
 
-string HhmmNow()
+datetime NyDayStartServer(int dayKey)
+{
+   MqlDateTime d;
+   d.year = dayKey / 10000;
+   d.mon = (dayKey / 100) % 100;
+   d.day = dayKey % 100;
+   d.hour = 0;
+   d.min = 0;
+   d.sec = 0;
+   return StructToTime(d) + NyOffsetSeconds();
+}
+
+string HhmmNy()
 {
    MqlDateTime dt;
-   TimeToStruct(TimeTradeServer(), dt);
+   TimeToStruct(NowNy(), dt);
    return StringFormat("%02d:%02d", dt.hour, dt.min);
 }
 
@@ -239,6 +297,22 @@ string NormHhmm(string s)
    if(StringLen(s) == 4 && StringGetCharacter(s, 1) == ':') s = "0" + s;
    if(StringLen(s) != 5 || StringGetCharacter(s, 2) != ':') return "";
    return s;
+}
+
+int HhmmToMin(string s)
+{
+   s = NormHhmm(s);
+   if(s == "") return -1;
+   int h = (int)StringToInteger(StringSubstr(s, 0, 2));
+   int m = (int)StringToInteger(StringSubstr(s, 3, 2));
+   if(h < 0 || h > 23 || m < 0 || m > 59) return -1;
+   return h * 60 + m;
+}
+
+string MinToHhmm(int mins)
+{
+   int m = ((mins % 1440) + 1440) % 1440;
+   return StringFormat("%02d:%02d", m / 60, m % 60);
 }
 
 //+------------------------------------------------------------------+
@@ -649,28 +723,42 @@ void SetFillingFor(string sym)
 
 bool PlaceLimitTicket(string sym, int side, double vol, double price, double sl, double tp, string cmt)
 {
-   MqlTradeRequest req;
-   MqlTradeResult  res;
-   ZeroMemory(req);
-   ZeroMemory(res);
-   req.action       = TRADE_ACTION_PENDING;
-   req.symbol       = sym;
-   req.type         = (side == 1) ? ORDER_TYPE_BUY_LIMIT : ORDER_TYPE_SELL_LIMIT;
-   req.volume       = vol;
-   req.price        = price;
-   req.sl           = sl;
-   req.tp           = tp;
-   req.magic        = InpMagic;
-   req.deviation    = (ulong)MathMax(1, InpSlippagePoints);
-   req.type_filling = gFilling;
-   req.type_time    = ORDER_TIME_GTC;
-   req.comment      = cmt;
-   bool ok = OrderSend(req, res);
-   gLastRetcode = res.retcode;
-   gLastRetdesc = res.comment;
-   gLastOrderTicket = res.order;
-   if(!ok) return false;
-   return (res.retcode == TRADE_RETCODE_DONE || res.retcode == TRADE_RETCODE_PLACED || res.retcode == TRADE_RETCODE_DONE_PARTIAL);
+   // اگر روش اجرای پیش‌فرض را بروکر نپذیرفت، بقیهٔ حالت‌ها هم امتحان می‌شود
+   ENUM_ORDER_TYPE_FILLING fills[4];
+   int nf = 0;
+   fills[nf++] = gFilling;
+   if(gFilling != ORDER_FILLING_RETURN) fills[nf++] = ORDER_FILLING_RETURN;
+   if(gFilling != ORDER_FILLING_FOK) fills[nf++] = ORDER_FILLING_FOK;
+   if(gFilling != ORDER_FILLING_IOC) fills[nf++] = ORDER_FILLING_IOC;
+
+   for(int f = 0; f < nf; f++)
+   {
+      MqlTradeRequest req;
+      MqlTradeResult  res;
+      ZeroMemory(req);
+      ZeroMemory(res);
+      req.action       = TRADE_ACTION_PENDING;
+      req.symbol       = sym;
+      req.type         = (side == 1) ? ORDER_TYPE_BUY_LIMIT : ORDER_TYPE_SELL_LIMIT;
+      req.volume       = vol;
+      req.price        = price;
+      req.sl           = sl;
+      req.tp           = tp;
+      req.magic        = InpMagic;
+      req.deviation    = (ulong)MathMax(1, InpSlippagePoints);
+      req.type_filling = fills[f];
+      req.type_time    = ORDER_TIME_GTC;
+      req.comment      = cmt;
+      bool ok = OrderSend(req, res);
+      gLastRetcode = res.retcode;
+      gLastRetdesc = res.comment;
+      gLastOrderTicket = res.order;
+      bool done = ok && (res.retcode == TRADE_RETCODE_DONE || res.retcode == TRADE_RETCODE_PLACED || res.retcode == TRADE_RETCODE_DONE_PARTIAL);
+      if(done) return true;
+      // فقط اگر مشکل روش اجرا بود حالت بعدی را امتحان کن
+      if(res.retcode != TRADE_RETCODE_INVALID_FILL) return false;
+   }
+   return false;
 }
 
 bool DeleteTicket(ulong ticket)
@@ -742,10 +830,11 @@ bool GetSpread(string sym, double &bid, double &ask, double &spreadPct, double f
    if(fallbackClose > 0.0)
    {
       long sp = SymbolInfoInteger(sym, SYMBOL_SPREAD);
-      if(sp >= 0)
+      double pt = SymbolInfoDouble(sym, SYMBOL_POINT);
+      if(sp >= 0 && pt > 0.0)
       {
          bid = fallbackClose;
-         ask = fallbackClose + (double)sp * _Point;
+         ask = fallbackClose + (double)sp * pt;
          double mid = (bid + ask) / 2.0;
          if(mid > 0.0 && ask >= bid)
          {
@@ -820,15 +909,7 @@ double FloatingPnl()
 
 double RealizedOnDay(int dayKey)
 {
-   MqlDateTime dt;
-   TimeToStruct(TimeTradeServer(), dt);
-   dt.year = dayKey / 10000;
-   dt.mon = (dayKey / 100) % 100;
-   dt.day = dayKey % 100;
-   dt.hour = 0;
-   dt.min = 0;
-   dt.sec = 0;
-   datetime from = StructToTime(dt);
+   datetime from = NyDayStartServer(dayKey);
    datetime to = from + 86400;
    if(from > TimeTradeServer() + 60) return 0.0; // روز آینده
    if(!HistorySelect(from - 60, to + 60)) return 0.0;
@@ -854,15 +935,7 @@ double RealizedToday()
 int TradesTodayCount()
 {
    int dayKey = Ymd(0);
-   MqlDateTime dt;
-   TimeToStruct(TimeTradeServer(), dt);
-   dt.year = dayKey / 10000;
-   dt.mon = (dayKey / 100) % 100;
-   dt.day = dayKey % 100;
-   dt.hour = 0;
-   dt.min = 0;
-   dt.sec = 0;
-   datetime from = StructToTime(dt);
+   datetime from = NyDayStartServer(dayKey);
    datetime to = from + 86400;
    if(!HistorySelect(from - 60, to + 60)) return 0;
    int total = HistoryDealsTotal();
@@ -985,7 +1058,7 @@ void RunScan(bool kickoff)
    ArrayResize(lines, 0);
    if(kickoff)
    {
-      AddLine(lines, "شروع سشن نیویورک — " + FaDate(TimeTradeServer()) + " ساعت " + FaClock(TimeTradeServer()));
+      AddLine(lines, "بررسی روزانه — " + FaDate(TimeTradeServer()) + " · نیویورک " + HhmmNy() + " · سرور " + FaClock(TimeTradeServer()));
       AddLine(lines, "بروکر: " + AccountInfoString(ACCOUNT_COMPANY) + " · حساب: " + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)) +
                     " · موجودی: " + FaMoney(balance) + " " + ccy);
       AddLine(lines, "هدف سود روزانه: " + FaMoney(goal) + " " + ccy +
@@ -1007,6 +1080,7 @@ void RunScan(bool kickoff)
 
    int placed = 0, skipped = 0;
    int tradesToday = TradesTodayCount();
+   int nNoData = 0, nWait = 0, nLowConf = 0, nSpread = 0, nBlocked = 0, nFailed = 0;
 
    for(int si = 0; si < gSymbolCount; si++)
    {
@@ -1020,39 +1094,74 @@ void RunScan(bool kickoff)
          Print(line);
          LogSession(today, line);
          skipped++;
+         nNoData++;
          continue;
       }
 
       string sigName = (ev.side == 1) ? "خرید" : ((ev.side == -1) ? "فروش" : "صبر");
 
-      if(ev.side == 0) skipReason = "سیگنال روشن نیست";
+      if(ev.side == 0) { skipReason = "سیگنال روشن نیست"; nWait++; }
       else if(ev.confidence < InpMinConfidence)
+      {
          skipReason = "اطمینان " + IntegerToString(ev.confidence) + "٪ کمتر از حداقل " + IntegerToString(InpMinConfidence) + "٪ است";
-      else if(!(ev.atr > 0.0)) skipReason = "ATR محاسبه نشد";
+         nLowConf++;
+      }
+      else if(!(ev.atr > 0.0)) { skipReason = "ATR محاسبه نشد"; nNoData++; }
+
+      long tmode = SymbolInfoInteger(sym, SYMBOL_TRADE_MODE);
+      if(skipReason == "" && (tmode == SYMBOL_TRADE_MODE_DISABLED || tmode == SYMBOL_TRADE_MODE_CLOSEONLY))
+      {
+         skipReason = "معاملهٔ این نماد در بروکر باز نیست";
+         nBlocked++;
+      }
 
       double bid = 0.0, ask = 0.0, spreadPct = 0.0;
       if(skipReason == "")
       {
          if(!GetSpread(sym, bid, ask, spreadPct, ev.close))
+         {
             skipReason = "قیمت خرید/فروش (bid/ask) در دسترس نیست";
+            nSpread++;
+         }
          else if(spreadPct > InpMaxSpreadPct)
+         {
             skipReason = "اسپرد " + FaPercent(spreadPct) + " بیشتر از حد مجاز " + FaPercent(InpMaxSpreadPct) + " است";
+            nSpread++;
+         }
       }
 
       realized = RealizedToday();
       if(skipReason == "" && realized >= goal)
+      {
          skipReason = "هدف سود روزانه (" + FaMoney(goal) + " " + ccy + ") رسید ✓";
+         nBlocked++;
+      }
       if(skipReason == "" && DailyLossHit(balStart, realized))
+      {
          skipReason = "حد ضرر روزانه (" + Fa1(InpMaxDailyLossPct) + "٪ موجودی) فعال شد";
+         nBlocked++;
+      }
       if(skipReason == "" && tradesToday + placed >= InpMaxTradesPerDay)
+      {
          skipReason = "به سقف معاملات روزانه (" + IntegerToString(InpMaxTradesPerDay) + ") رسیدیم";
+         nBlocked++;
+      }
       if(skipReason == "" && CountOpenPositions() + CountPendingOrders() >= InpMaxOpenTrades)
+      {
          skipReason = "به سقف پوزیشن باز و در انتظار هم‌زمان (" + IntegerToString(InpMaxOpenTrades) + ") رسیدیم";
+         nBlocked++;
+      }
       if(skipReason == "" && HasExposure(sym))
+      {
          skipReason = "پوزیشن باز یا سفارش در انتظار برای این نماد از قبل هست";
+         nBlocked++;
+      }
 
+      // point و stops level باید از خود همان نماد خوانده شود (نه نماد چارت)
+      double symPoint = SymbolInfoDouble(sym, SYMBOL_POINT);
+      if(!(symPoint > 0.0)) symPoint = _Point;
       int stopsPts = (int)SymbolInfoInteger(sym, SYMBOL_TRADE_STOPS_LEVEL);
-      double stopDist = (double)stopsPts * _Point;
+      double stopDist = (double)stopsPts * symPoint;
       double atrDist = MathMax(ev.atr, stopDist);
       int digits = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
 
@@ -1076,25 +1185,40 @@ void RunScan(bool kickoff)
          entry = NormalizeDouble(entry, digits);
          sl = NormalizeDouble(sl, digits);
          tp = NormalizeDouble(tp, digits);
-         if(entry <= 0.0 || sl <= 0.0 || tp <= 0.0) skipReason = "قیمت ورود/حد ضرر/هدف نامعتبر شد";
+         if(entry <= 0.0 || sl <= 0.0 || tp <= 0.0)
+         {
+            skipReason = "قیمت ورود/حد ضرر/هدف نامعتبر شد";
+            nBlocked++;
+         }
          else
          {
             tpPct = MathAbs(tp - entry) / entry * 100.0;
             roundTrip = spreadPct + 2.0 * InpFeePct;
             costRatio = (roundTrip > 0.0) ? tpPct / roundTrip : 999.0;
             if(costRatio < InpMinCostRatio)
+            {
                skipReason = "نسبت سود هدف به هزینه " + Fa1(costRatio) + " کمتر از " + Fa1(InpMinCostRatio) + " است";
+               nSpread++;
+            }
          }
       }
 
       if(skipReason == "")
       {
          riskAmt = RiskAmountToday(balance, goal, realized);
-         if(!(riskAmt > 0.0)) skipReason = "هدف سود روزانه رسید ✓ (ریسک جدید لازم نیست)";
+         if(!(riskAmt > 0.0))
+         {
+            skipReason = "هدف سود روزانه رسید ✓ (ریسک جدید لازم نیست)";
+            nBlocked++;
+         }
          else
          {
             vol = CalcVolume(sym, ev.side, entry, MathAbs(entry - sl), riskAmt, freeMargin);
-            if(!(vol > 0.0)) skipReason = "حجم محاسبه‌شده صفر شد (ریسک، موجودی یا گام حجم را بررسی کنید)";
+            if(!(vol > 0.0))
+            {
+               skipReason = "حجم محاسبه‌شده صفر شد (ریسک، موجودی یا گام حجم را بررسی کنید)";
+               nBlocked++;
+            }
          }
       }
 
@@ -1150,6 +1274,7 @@ void RunScan(bool kickoff)
       else
       {
          skipped++;
+         nFailed++;
          string line = "- " + sym + ": " + sigName + " | " + info + " | ثبت سفارش ناموفق: " +
                        gLastRetdesc + " (کد " + IntegerToString((int)gLastRetcode) + ")";
          Print(line);
@@ -1158,10 +1283,28 @@ void RunScan(bool kickoff)
       }
    }
 
-   string summary = "جمع‌بندی بررسی: " + IntegerToString(gSymbolCount) + " نماد · " + IntegerToString(placed) +
-                    " سفارش/آزمون · " + IntegerToString(skipped) + " رد شد · سود امروز " +
+   string summary = "جمع‌بندی: " + IntegerToString(gSymbolCount) + " نماد · ثبت/آزمون " + IntegerToString(placed) +
+                    " · رد " + IntegerToString(skipped) + " (بی‌داده " + IntegerToString(nNoData) +
+                    "، سیگنال مبهم " + IntegerToString(nWait) + "، اطمینان کم " + IntegerToString(nLowConf) +
+                    "، اسپرد/هزینه " + IntegerToString(nSpread) + "، سقف‌ها/هدف " + IntegerToString(nBlocked) +
+                    "، خطای ثبت " + IntegerToString(nFailed) + ") · سود امروز " +
                     FaMoney(RealizedToday()) + " از هدف " + FaMoney(goal);
    Print(summary);
+   if(kickoff) LogSession(today, summary);
+
+   // اگر دادهٔ تاریخی نمادها هنوز آماده نبود، ۶۰ ثانیهٔ بعد دوباره تلاش کن
+   if(nNoData > 0 && placed == 0 && gRetryCount < 6)
+   {
+      gRetryAt = TimeTradeServer() + 60;
+      Print("بخشی از نمادها هنوز تاریخچه ندارند؛ ۶۰ ثانیهٔ بعد دوباره بررسی می‌شود (تلاش " +
+            IntegerToString(gRetryCount + 1) + " از ۶)");
+   }
+   else if(nNoData == 0)
+   {
+      gRetryCount = 0;
+      gRetryAt = 0;
+   }
+
    UpdatePanel();
 }
 
@@ -1402,14 +1545,18 @@ void UpdatePanel()
    ObjectSetString(0, BTN_STOP, OBJPROP_TEXT, stopTxt);
    ObjectSetString(0, BTN_STOP, OBJPROP_TOOLTIP, gEmergencyStop ? "توقف اضطراری روشن است؛ برای ادامه کلیک کنید" : "لغو سفارش‌های ورود در انتظار و توقف بررسی خودکار");
 
-   string hhmm = HhmmNow();
+   int curMin = HhmmToMin(HhmmNy());
+   int offMin = NyOffsetSeconds() / 60;
    string sess;
    if(!InpUseSession) sess = "بدون محدودیت سشن";
    else if(gEmergencyStop) sess = "توقف اضطراری";
-   else if(hhmm < gSessStart) sess = "در انتظار شروع سشن نیویورک (" + gSessStart + ")";
-   else if(hhmm < gSessEnd) sess = "سشن نیویورک باز است (تا " + gSessEnd + ")";
-   else sess = "سشن نیویورک تمام شده (" + gSessEnd + ")";
-   ObjectSetString(0, LBL_INFO1, OBJPROP_TEXT, "VahidBot " + BOT_VERSION + " | " + sess);
+   else if(curMin < gNyStartMin)
+      sess = "در انتظار سشن نیویورک (" + MinToHhmm(gNyStartMin) + " نیویورک = " + MinToHhmm(gNyStartMin + offMin) + " سرور)";
+   else if(curMin < gNyEndMin)
+      sess = "سشن نیویورک باز است (تا " + MinToHhmm(gNyEndMin) + " نیویورک = " + MinToHhmm(gNyEndMin + offMin) + " سرور)";
+   else
+      sess = "سشن نیویورک تمام شده (" + MinToHhmm(gNyEndMin) + " نیویورک)";
+   ObjectSetString(0, LBL_INFO1, OBJPROP_TEXT, "VahidBot " + BOT_VERSION + " | نیویورک " + HhmmNy() + " | " + sess);
 
    double balance = AccountInfoDouble(ACCOUNT_BALANCE);
    string ccy = AccountInfoString(ACCOUNT_CURRENCY);
@@ -1534,10 +1681,15 @@ int OnInit()
    if(InpSymbolMode != SYM_MODE_MANUAL && SymbolsTotal(true) == 0)
       Print("Market Watch خالی است — چند نماد را در Market Watch باز کنید یا حالت «فهرست دستی» را با نام دقیق بروکر پر کنید");
 
-   gSessStart = NormHhmm(InpSessionStart);
-   if(gSessStart == "") gSessStart = "15:00";
-   gSessEnd = NormHhmm(InpSessionEnd);
-   if(gSessEnd == "") gSessEnd = "23:30";
+   gNyStartMin = HhmmToMin(InpNyStart);
+   if(gNyStartMin < 0) gNyStartMin = 8 * 60;
+   gNyEndMin = HhmmToMin(InpNyEnd);
+   if(gNyEndMin < 0) gNyEndMin = 17 * 60;
+   if(gNyEndMin <= gNyStartMin)
+   {
+      gNyStartMin = 8 * 60;
+      gNyEndMin = 17 * 60;
+   }
 
    gEmergencyStop = (GlobalVariableCheck(GV_STOP) && GlobalVariableGet(GV_STOP) > 0.5);
    gLastScanDay = GlobalVariableCheck(GV_LASTDAY) ? (int)GlobalVariableGet(GV_LASTDAY) : 0;
@@ -1549,11 +1701,20 @@ int OnInit()
 
    EventSetTimer(5);
 
-   PrintFormat("VahidBot %s راه افتاد · %d نماد · سشن نیویورک %s–%s (به وقت سرور) · %s · توقف اضطراری: %s",
-               BOT_VERSION, gSymbolCount, gSessStart, gSessEnd,
-               InpDryRun ? "آزمون خشک" : "واقعی", gEmergencyStop ? "روشن" : "خاموش");
+   int offMin = NyOffsetSeconds() / 60;
+   PrintFormat("VahidBot %s راه افتاد · %d نماد · حالت: %s · توقف اضطراری: %s",
+               BOT_VERSION, gSymbolCount, InpDryRun ? "آزمون خشک" : "واقعی", gEmergencyStop ? "روشن" : "خاموش");
+   PrintFormat("سشن نیویورک: %s–%s به وقت نیویورک = %s–%s به وقت سرور شما (اکنون نیویورک %s، سرور %s)",
+               MinToHhmm(gNyStartMin), MinToHhmm(gNyEndMin),
+               MinToHhmm(gNyStartMin + offMin), MinToHhmm(gNyEndMin + offMin),
+               HhmmNy(), FaClock(TimeTradeServer()));
    PrintFormat("هدف روزانه: %s٪ موجودی ابتدای روز (یا %s٪ بالاتر از میانگین ۷ روز) · ریسک پایه %s٪ · جبران تا %s×",
                Fa1(InpDailyTargetPct), Fa1(InpAvgBoostPct), Fa1(InpRiskPct), Fa1(InpRecoveryMaxMult));
+
+   if(gEmergencyStop)
+      Print("توجه: توقف اضطراری روشن است (از قبل ذخیره شده) — برای شروع دوباره، دکمهٔ «خاموش کردن توقف» روی چارت را بزنید");
+   if(!InpDryRun && (TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) == 0 || AccountInfoInteger(ACCOUNT_TRADE_ALLOWED) == 0))
+      Print("هشدار: Algo Trading متاتریدر خاموش است — تا روشن نشود سفارش واقعی ثبت نمی‌شود");
 
    if(InpSelfTest) SelfTest();
    return(INIT_SUCCEEDED);
@@ -1579,7 +1740,7 @@ void OnTimer()
    int today = Ymd(0);
    int yday = Ymd(1);
    datetime now = TimeTradeServer();
-   string hhmm = HhmmNow();
+   int curMin = HhmmToMin(HhmmNy());
 
    ExpireOldOrders();
 
@@ -1593,9 +1754,9 @@ void OnTimer()
          GlobalVariableSet(GV_RAPDAY, (double)yday);
       }
 
-      if(hhmm < gSessStart) return; // در انتظار شروع سشن
+      if(curMin < 0 || curMin < gNyStartMin) return; // در انتظار شروع سشن نیویورک
 
-      if(hhmm >= gSessEnd)
+      if(curMin >= gNyEndMin)
       {
          // پایان سشن → گزارش
          if(gSessionRanDay == today && gLastReportDay != today)
@@ -1609,6 +1770,14 @@ void OnTimer()
       }
 
       // داخل سشن
+      if(gRetryAt > 0 && now >= gRetryAt)
+      {
+         gRetryAt = 0;
+         gRetryCount++;
+         RunScan(false);
+         return;
+      }
+
       if(gLastScanDay != today)
       {
          gLastScanDay = today;
@@ -1627,7 +1796,14 @@ void OnTimer()
       return;
    }
 
-   // بدون محدودیت سشن: یک بررسی در روز (بار اول که متاتریدر باز است)
+   // بدون محدودیت سشن: شروع در اولین فرصت روز + بررسی دوره‌ای
+   if(gRetryAt > 0 && now >= gRetryAt)
+   {
+      gRetryAt = 0;
+      gRetryCount++;
+      RunScan(false);
+      return;
+   }
    if(gLastScanDay != today)
    {
       gLastScanDay = today;
@@ -1635,6 +1811,11 @@ void OnTimer()
       GlobalVariableSet(GV_LASTDAY, (double)today);
       GlobalVariableSet(GV_SESSDAY, (double)today);
       RunScan(true);
+      return;
+   }
+   if(InpScanEveryMin > 0 && (now - gLastScanAt) >= (datetime)(InpScanEveryMin * 60))
+   {
+      RunScan(false);
    }
 }
 //+------------------------------------------------------------------+
