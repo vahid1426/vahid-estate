@@ -55,11 +55,16 @@
 
 ### راه ۱ (ساده‌تر) — فایل آمادهٔ `.ex5` را دانلود کنید
 
-گردش‌کار GitHub Actions خودش هر بار که `mt5/VahidTradeBot.mq5` تغییر کند، متاتریدر ۵ را روی سرور ویندوزی نصب می‌کند، بات را با `metaeditor64.exe` کامپایل می‌کند و `.ex5` را در Releases می‌گذارد:
+گردش‌کار GitHub Actions خودش هر بار که `mt5/VahidTradeBot.mq5` تغییر کند، متاتریدر ۵ را روی سرور ویندوزی نصب می‌کند، بات را با `metaeditor64.exe` کامپایل می‌کند و `.ex5` را هم روی سایت (GitHub Pages) و هم در Releases می‌گذارد:
 
-- دانلود مستقیم `.ex5`: https://github.com/vahid1426/vahid-estate/releases/download/mt5-bot/VahidTradeBot.ex5
-- دانلود بستهٔ نصب خودکار: https://github.com/vahid1426/vahid-estate/releases/download/mt5-bot/VahidTradeBot-MT5.zip
+- **صفحهٔ دانلود (پیشنهادی — مستقیم، بدون ریدایرکت):** https://vahid1426.github.io/vahid-estate/download.html
+- لینک مستقیم روی سایت برای `.ex5`: https://vahid1426.github.io/vahid-estate/download/VahidTradeBot.ex5
+- لینک مستقیم روی سایت برای بستهٔ نصب: https://vahid1426.github.io/vahid-estate/download/VahidTradeBot-MT5.zip
+- Releases — `.ex5`: https://github.com/vahid1426/vahid-estate/releases/download/mt5-bot/VahidTradeBot.ex5
+- Releases — بستهٔ نصب: https://github.com/vahid1426/vahid-estate/releases/download/mt5-bot/VahidTradeBot-MT5.zip
 - صفحهٔ انتشار: https://github.com/vahid1426/vahid-estate/releases/tag/mt5-bot
+
+> لینک‌های Releases اول به سرور فایل گیت‌هاب ریدایرکت می‌شوند و در بعضی مرورگرهای داخل‌برنامه‌ای گوشی دانلود نمی‌شوند؛ لینک‌های `vahid1426.github.io` فایل را مستقیم از همان سایت می‌دهند. روی آیفون اگر دانلود شروع نشد، روی لینک لمس طولانی کنید و «Download Linked File» را بزنید؛ فایل در **Files → Downloads** ذخیره می‌شود.
 
 **نصب خودکار (پیشنهادی):** بستهٔ ZIP را روی کامپیوتر باز (Extract) کنید و روی `install-mt5-bot.cmd` دوبار کلیک کنید؛ اسکریپت خودش `VahidTradeBot.ex5` را در `MQL5\Experts` همهٔ متاتریدرهای ۵ سیستم کپی می‌کند و می‌گوید کجا کپی شده. بعد متاتریدر را باز کنید → Navigator → روی Expert Advisors راست‌کلیک → Refresh → بات را روی چارت بکشید → Algo Trading روشن.
 

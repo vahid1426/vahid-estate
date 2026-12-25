@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   build:
@@ -110,5 +111,33 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Continue'
-          gh release delete mt5-bot --yes --cleanup-tag 2>$null
-          gh release create mt5-bot mt5/VahidTradeBot.ex5 mt5/VahidTradeBot-MT5.zip --title "بات متاتریدر ۵ — آخرین نسخه" --notes "فایل VahidTradeBot.ex5 (کامپایل‌شده) + بستهٔ نصب خودکار VahidTradeBot-MT5.zip (فایل‌ها را Extract کنید و install-mt5-bot.cmd را دوبار کلیک کنید تا خودش ex5 را در MQL5\Experts همهٔ متاتریدرهای ۵ کپی کند). لینک‌ها: https://github.com/vahid1426/vahid-estate/releases/download/mt5-bot/VahidTradeBot.ex5 و https://github.com/vahid1426/vahid-estate/releases/download/mt5-bot/VahidTradeBot-MT5.zip"
+          $notes = "فایل VahidTradeBot.ex5 (کامپایل‌شده) + بستهٔ نصب خودکار VahidTradeBot-MT5.zip (فایل‌ها را Extract کنید و install-mt5-bot.cmd را دوبار کلیک کنید تا خودش ex5 را در MQL5\Experts همهٔ متاتریدرهای ۵ کپی کند). دانلود مستقیم بدون ریدایرکت: https://vahid1426.github.io/vahid-estate/download.html"
+          gh release view mt5-bot *> $null
+          if($LASTEXITCODE -ne 0){
+            gh release create mt5-bot --title "بات متاتریدر ۵ — آخرین نسخه" --notes $notes
+          }
+          gh release upload mt5-bot mt5/VahidTradeBot.ex5 mt5/VahidTradeBot-MT5.zip --clobber
+          gh release edit mt5-bot --title "بات متاتریدر ۵ — آخرین نسخه" --notes $notes
+
+      - name: Copy build into download folder and redeploy site
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p download
+          cp mt5/VahidTradeBot.ex5 download/VahidTradeBot.ex5
+          cp mt5/VahidTradeBot-MT5.zip download/VahidTradeBot-MT5.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add download
+          if git diff --cached --quiet; then
+            echo "download files unchanged"
+          else
+            git commit -m "Publish MT5 bot build to download folder"
+            for i in 1 2 3; do
+              if git pull --rebase origin main && git push origin HEAD:main; then break; fi
+              sleep 5
+            done
+          fi
+          gh api -X POST "repos/${{ github.repository }}/actions/workflows/pages.yml/dispatches" -f ref=main || true

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0E6E76">
+<meta name="format-detection" content="telephone=no">
+<title>دانلود بات متاتریدر ۵ — پلتفرم معامله</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  html{-webkit-text-size-adjust:100%}
+  :root{
+    --bg:#F5EFE2;--surface:#FFFEFA;--surface2:#FAF5E9;--surface3:#F2EBDA;
+    --ink:#1E2C35;--ink2:#54666F;--ink3:#889690;
+    --brand:#0E6E76;--brand2:#0A4E54;--brandSoft:rgba(14,110,118,.12);--onBrand:#fff;
+    --gold:#B9862C;--goldSoft:#F1E0B2;
+    --line:#E3D9BF;
+    --ok:#3B7D52;--okS:#E3EFE6;
+    --warn:#A9751D;--warnS:#FAEFD7;
+    --r:18px;--rs:12px;
+    --sh:0 1px 2px rgba(30,44,53,.05),0 12px 28px -16px rgba(30,44,53,.3);
+  }
+  [data-theme="dark"]{
+    --bg:#0E1619;--surface:#152327;--surface2:#1A2A2F;--surface3:#20333A;
+    --ink:#E9F0EE;--ink2:#A9B8BD;--ink3:#7A8B91;
+    --brand:#2BA6AF;--brand2:#1B7D85;--brandSoft:rgba(43,166,175,.16);--onBrand:#04191B;
+    --gold:#D7A74B;--goldSoft:#3D2F10;
+    --line:#24363C;
+    --ok:#5DB173;--okS:#15301F;
+    --warn:#D7A74B;--warnS:#33270F;
+    --sh:0 1px 2px rgba(0,0,0,.45),0 12px 28px -16px rgba(0,0,0,.75);
+  }
+  body{
+    background:var(--bg);color:var(--ink);
+    font-family:'Vazirmatn',system-ui,-apple-system,'Segoe UI',sans-serif;
+    font-size:15px;line-height:1.8;-webkit-font-smoothing:antialiased;min-height:100vh;
+  }
+  .wrap{max-width:640px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top)) 14px calc(40px + env(safe-area-inset-bottom))}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px}
+  .dot{width:34px;height:34px;border-radius:11px;background:var(--brand);color:var(--onBrand);
+       display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px}
+  .iconbtn{width:38px;height:38px;border-radius:12px;border:1px solid var(--line);background:var(--surface);
+           display:flex;align-items:center;justify-content:center;color:var(--ink2)}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;box-shadow:var(--sh);margin-bottom:14px}
+  h1{font-size:18px;margin:0 0 6px}
+  h2{font-size:15px;margin:0 0 10px}
+  p{margin:0 0 10px;color:var(--ink2)}
+  .ver{display:inline-block;background:var(--brandSoft);color:var(--brand);border-radius:999px;
+       padding:3px 12px;font-size:12px;font-weight:700;margin-bottom:8px}
+  .dl{display:flex;flex-direction:column;gap:10px;margin-top:6px}
+  a.btn{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--ink);
+        background:var(--surface2);border:1px solid var(--line);border-radius:var(--rs);padding:12px 14px}
+  a.btn.primary{background:var(--brand);border-color:var(--brand);color:var(--onBrand)}
+  a.btn .t{font-weight:700;font-size:14px}
+  a.btn .s{font-size:12px;opacity:.8}
+  a.btn .ico{width:38px;height:38px;flex:0 0 38px;border-radius:11px;background:var(--surface3);
+             display:flex;align-items:center;justify-content:center}
+  a.btn.primary .ico{background:rgba(255,255,255,.18)}
+  a.btn .ico svg{width:20px;height:20px}
+  ol,ul{margin:0;padding-inline-start:20px;color:var(--ink2)}
+  li{margin-bottom:6px}
+  .note{background:var(--warnS);border:1px solid var(--line);border-radius:var(--rs);padding:12px 14px;color:var(--ink);
+        font-size:13px;margin-top:10px}
+  .ok{background:var(--okS);border:1px solid var(--line);border-radius:var(--rs);padding:12px 14px;font-size:13px;margin-top:10px}
+  .links{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .links a{font-size:12px;color:var(--brand);text-decoration:none;border:1px solid var(--line);
+           border-radius:999px;padding:5px 12px;background:var(--surface2)}
+  code{font-family:ui-monospace,Menlo,monospace;font-size:12px;background:var(--surface3);
+       padding:1px 5px;border-radius:6px;direction:ltr;display:inline-block}
+  footer{color:var(--ink3);font-size:12px;text-align:center;margin-top:18px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="brand"><span class="dot">و</span><span>پلتفرم معامله · دانلود بات</span></div>
+    <button class="iconbtn" id="theme" aria-label="تغییر تم">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    </button>
+  </div>
+
+  <div class="card">
+    <span class="ver">نسخهٔ ۱.۵۰ — اسکالپ ۵ دقیقه + اسمارت مانی</span>
+    <h1>دانلود بات متاتریدر ۵</h1>
+    <p>فایل‌ها روی همین سایت (GitHub Pages) میزبانی می‌شوند تا دانلود از گوشی و کامپیوتر بدون مشکل انجام شود. لینک‌های Releases هم پایین‌تر آمده‌اند.</p>
+    <div class="dl">
+      <a class="btn primary" href="download/VahidTradeBot.ex5" download="VahidTradeBot.ex5">
+        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16"/></svg></span>
+        <span><span class="t">دانلود VahidTradeBot.ex5</span><br><span class="s">فایل اجرایی بات برای متاتریدر ۵ (حدود ۱۳۱ کیلوبایت)</span></span>
+      </a>
+      <a class="btn" href="download/VahidTradeBot-MT5.zip" download="VahidTradeBot-MT5.zip">
+        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16v12H4zM4 7l2-3h12l2 3M10 12h4"/></svg></span>
+        <span><span class="t">دانلود بستهٔ نصب خودکار (zip)</span><br><span class="s">شامل ex5 + اسکریپت install-mt5-bot.cmd برای نصب یک‌کلیکی روی ویندوز</span></span>
+      </a>
+    </div>
+    <div class="links">
+      <a href="https://github.com/vahid1426/vahid-estate/releases/download/mt5-bot/VahidTradeBot.ex5">لینک Releases برای ex5</a>
+      <a href="https://github.com/vahid1426/vahid-estate/releases/download/mt5-bot/VahidTradeBot-MT5.zip">لینک Releases برای zip</a>
+      <a href="https://github.com/vahid1426/vahid-estate/releases/tag/mt5-bot">صفحهٔ انتشار</a>
+      <a href="https://raw.githubusercontent.com/vahid1426/vahid-estate/main/download/VahidTradeBot.ex5">میرور GitHub (ex5)</a>
+      <a href="https://raw.githubusercontent.com/vahid1426/vahid-estate/main/download/VahidTradeBot-MT5.zip">میرور GitHub (zip)</a>
+    </div>
+    <div class="note">
+      اگر روی آیفون دانلود شروع نشد: روی لینک <b>لمس طولانی</b> کنید و «Download Linked File» را بزنید. فایل در برنامهٔ <b>Files → Downloads</b> (فایل‌ها ← دانلودها) ذخیره می‌شود.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>نصب در متاتریدر ۵</h2>
+    <ol>
+      <li>متاتریدر ۵ را ببندید.</li>
+      <li><b>راه ساده (ویندوز):</b> فایل zip را Extract کنید و روی <code>install-mt5-bot.cmd</code> دوبار کلیک کنید تا خودش فایل را در <code>MQL5\Experts</code> همهٔ متاتریدرهای ۵ کپی کند.</li>
+      <li><b>راه دستی:</b> در متاتریدر <b>File → Open Data Folder</b> → پوشهٔ <code>MQL5</code> → <code>Experts</code>؛ فایل <code>VahidTradeBot.ex5</code> را همان‌جا کپی کنید (فایل قبلی را جایگزین کنید).</li>
+      <li>متاتریدر را باز کنید → <b>View → Navigator</b> → روی <b>Expert Advisors</b> راست‌کلیک → <b>Refresh</b>.</li>
+      <li><code>VahidTradeBot</code> را روی چارت بکشید و <b>Algo Trading</b> را روشن کنید.</li>
+      <li>اگر بات قبلاً روی چارت بود، آن را بردارید و دوباره بکشید تا ورودی‌های جدید (اسمارت مانی) اعمال شوند.</li>
+    </ol>
+    <div class="ok">در تب <b>Experts</b> باید <code>VahidBot 1.50</code> و نتیجهٔ خودآزمون را ببینید؛ در پنل چارت هم نسخه و وضعیت سشن نمایش داده می‌شود.</div>
+  </div>
+
+  <div class="card">
+    <h2>چه چیزی در نسخهٔ ۱.۵۰ هست؟</h2>
+    <ul>
+      <li>اسکالپ تایم‌فریم ۵ دقیقه، حد ضرر ۲×ATR و هدف ۱× حد ضرر (نرخ برد هدف ۵۰٪)</li>
+      <li>اسمارت مانی روی M15: ساختار بازار (BOS/CHoCH)، اوردربلاک، FVG، سوییپ لیکوییدیتی، Discount/Premium</li>
+      <li>ورود دوباره پس از هر بستن، سقف ۳۰ معامله در روز، بررسی هر ۲ دقیقه</li>
+      <li>هدف سود روزانه با جبران ضرر، گزارش پایان سشن نیویورک در فایل و ایمیل</li>
+      <li>پنل چارت با دکمه‌های «اجرای بررسی روزانه» و «توقف اضطراری»</li>
+    </ul>
+    <div class="links">
+      <a href="./trade.html">پلتفرم معامله (وب)</a>
+      <a href="./market.html">اسکنر بازار</a>
+      <a href="./mt5/README.md">راهنمای کامل بات</a>
+    </div>
+  </div>
+
+  <footer>ساخته‌شده برای حساب شخصی · مسئولیت معاملات با خودتان است</footer>
+</div>
+<script>
+  (function(){
+    var KEY='vahidTrade.theme';
+    var el=document.documentElement;
+    var saved=null;
+    try{ saved=localStorage.getItem(KEY); }catch(e){}
+    if(saved==='dark'||saved==='light') el.setAttribute('data-theme',saved);
+    document.getElementById('theme').addEventListener('click',function(){
+      var next=el.getAttribute('data-theme')==='dark'?'light':'dark';
+      el.setAttribute('data-theme',next);
+      try{ localStorage.setItem(KEY,next); }catch(e){}
+    });
+  })();
+</script>
+</body>
+</html>
