@@ -1,12 +1,12 @@
 //+------------------------------------------------------------------+
 //|                                               VahidTradeBot.mq5  |
-//|   پلتفرم معامله — بات متاتریدر ۵ (نسخهٔ ۱.۴۰)                       |
-//|   اسکالپ ۵ دقیقه‌ای · نرخ برد هدف ۵۰٪ · ورود دوباره پس از هر بستن    |
+//|   پلتفرم معامله — بات متاتریدر ۵ (نسخهٔ ۱.۵۰)                       |
+//|   اسکالپ ۵ دقیقه‌ای + اسمارت مانی (BOS/CHoCH، Order Block، FVG)      |
 //+------------------------------------------------------------------+
 #property copyright "Vahid"
 #property link      "https://vahid1426.github.io/vahid-estate/trade.html"
-#property version   "1.40"
-#property description "بات معامله متاتریدر ۵: سشن نیویورک، اسکالپ تایم‌فریم ۵ دقیقه، هدف سود روزانه با جبران ضرر، سفارش limit با اسپردسنجی، گزارش پایان سشن به ایمیل."
+#property version   "1.50"
+#property description "بات معامله متاتریدر ۵: سشن نیویورک، اسکالپ ۵ دقیقه، تحلیل اسمارت مانی (ساختار بازار، اوردربلاک، FVG، سوییپ لیکوییدیتی)، هدف سود روزانه با جبران ضرر و گزارش پایان سشن."
 
 enum ENUM_SYMBOL_MODE
 {
@@ -46,6 +46,12 @@ input double   InpTargetWinRatePct    = 50.0;      // نرخ برد هدف رو�
 input int      InpWinRateMinTrades    = 4;         // حداقل معاملهٔ بسته‌شدهٔ امروز برای سنجش نرخ برد
 input int      InpWinRateBoostPct     = 10;        // اگر نرخ برد امروز از هدف کمتر شد، حداقل اطمینان این‌قدر بالا برود
 
+input group "اسمارت مانی (Order Block / FVG / ساختار بازار)"
+input bool     InpUseSmc              = true;      // تحلیل اسمارت مانی در تصمیم ورود استفاده شود
+input ENUM_TIMEFRAMES InpSmcTf        = PERIOD_M15; // تایم‌فریم تحلیل ساختار، اوردربلاک و FVG
+input bool     InpSmcRequireBias      = true;      // ورود خلاف جهت ساختار بازار رد شود
+input bool     InpSmcNeedZone         = false;     // فقط وقتی قیمت داخل اوردربلاک یا FVG باشد
+
 input group "هدف سود روزانه و ریسک"
 input double   InpDailyTargetPct       = 1.0;       // هدف سود روزانه (٪ موجودی)
 input double   InpAvgBoostPct          = 10.0;      // هدف روزانه چند ٪ بالاتر از میانگین ۷ روز اخیر
@@ -66,7 +72,7 @@ input bool     InpSelfTest            = true;      // خودآزمون منطق 
 //+------------------------------------------------------------------+
 //| ثابت‌ها                                                          |
 //+------------------------------------------------------------------+
-#define BOT_VERSION    "1.40"
+#define BOT_VERSION    "1.50"
 #define BTN_STOP       "VahidBot_StopBtn"
 #define BTN_RUN        "VahidBot_RunBtn"
 #define LBL_INFO1      "VahidBot_Info1"
@@ -557,6 +563,273 @@ bool EntryConfirmed(string sym, int side)
       return true;
    }
    return false;
+}
+
+//+------------------------------------------------------------------+
+//| اسمارت مانی: ساختار (BOS/CHoCH)، اوردربلاک، FVG، سوییپ لیکوییدیتی     |
+//+------------------------------------------------------------------+
+struct SmcResult
+{
+   int    bias;       // 1 صعودی، -1 نزولی، 0 خنثی
+   bool   choch;      // آخرین شکست تغییر روند بود
+   bool   inOb;       // قیمت داخل/نزدیک اوردربلاک هم‌جهت
+   bool   inFvg;      // قیمت داخل FVG هم‌جهت
+   bool   sweep;      // سوییپ لیکوییدیتی هم‌جهت
+   bool   discount;   // قیمت در ناحیهٔ ارزان (خرید) / گران (فروش)
+   int    bonus;      // اثر روی درصد اطمینان
+   string reasons;
+};
+
+bool SmcOnSeries(const MqlRates &r[], int side, SmcResult &res)
+{
+   res.bias = 0;
+   res.choch = false;
+   res.inOb = false;
+   res.inFvg = false;
+   res.sweep = false;
+   res.discount = false;
+   res.bonus = 0;
+   res.reasons = "";
+
+   int n = ArraySize(r);
+   if(n < 60)
+   {
+      res.reasons = "کندل کافی برای تحلیل اسمارت مانی نیست";
+      return false;
+   }
+
+   int piv = 3;
+   double refHigh = 0.0, refLow = 0.0;
+   int refHighIdx = -1, refLowIdx = -1;
+   int trend = 0;
+   int lastBreakIdx = -1;
+   bool lastChoch = false;
+
+   //--- ساختار بازار: پیوت‌های تأییدشده و شکست آن‌ها (BOS/CHoCH)
+   for(int i = 0; i < n; i++)
+   {
+      int p = i - piv;
+      if(p >= piv)
+      {
+         bool isH = true, isL = true;
+         for(int k = 1; k <= piv; k++)
+         {
+            if(r[p].high <= r[p - k].high || r[p].high <= r[p + k].high) isH = false;
+            if(r[p].low >= r[p - k].low || r[p].low >= r[p + k].low) isL = false;
+         }
+         if(isH) { refHigh = r[p].high; refHighIdx = p; }
+         if(isL) { refLow = r[p].low; refLowIdx = p; }
+      }
+      if(refHighIdx >= 0 && i > refHighIdx && r[i].close > refHigh)
+      {
+         lastChoch = (trend == -1);
+         trend = 1;
+         lastBreakIdx = i;
+         refHighIdx = -1;
+      }
+      else if(refLowIdx >= 0 && i > refLowIdx && r[i].close < refLow)
+      {
+         lastChoch = (trend == 1);
+         trend = -1;
+         lastBreakIdx = i;
+         refLowIdx = -1;
+      }
+   }
+
+   int bias = trend;
+   if(lastBreakIdx < 0 || (n - 1 - lastBreakIdx) > 60) bias = 0; // شکست قدیمی ارزشی ندارد
+   res.bias = bias;
+   res.choch = lastChoch;
+
+   double atr = CalcAtrLast(r, 14);
+   if(!(atr > 0.0)) atr = r[n - 1].high - r[n - 1].low;
+   double tol = atr * 0.5;
+   double price = r[n - 1].close;
+
+   string why = "";
+
+   //--- اوردربلاک: آخرین کندل مخالف‌رنگ پیش از حرکت شکست‌ساز
+   if(lastBreakIdx > 0 && bias != 0)
+   {
+      int j0 = MathMax(1, lastBreakIdx - 30);
+      int best = -1;
+      if(bias == 1)
+      {
+         for(int j = lastBreakIdx - 1; j >= j0; j--)
+         {
+            if(r[j].close < r[j].open) { best = j; break; }
+         }
+         if(best >= 0)
+         {
+            double zl = r[best].low, zh = r[best].high;
+            if(price >= zl - tol && price <= zh + tol)
+            {
+               res.inOb = true;
+               why += "قیمت داخل اوردربلاک صعودی؛ ";
+            }
+         }
+      }
+      else
+      {
+         for(int j = lastBreakIdx - 1; j >= j0; j--)
+         {
+            if(r[j].close > r[j].open) { best = j; break; }
+         }
+         if(best >= 0)
+         {
+            double zl = r[best].low, zh = r[best].high;
+            if(price >= zl - tol && price <= zh + tol)
+            {
+               res.inOb = true;
+               why += "قیمت داخل اوردربلاک نزولی؛ ";
+            }
+         }
+      }
+   }
+
+   //--- FVG: شکاف سه‌کندلی (Imbalance) که هنوز پر نشده و قیمت داخل/نزدیک آن است
+   {
+      int from = MathMax(0, n - 60);
+      int found = -1;
+      double fLow = 0.0, fHigh = 0.0;
+      for(int i = n - 3; i >= from; i--)
+      {
+         if(side == 1 && r[i + 2].low > r[i].high)
+         {
+            double gl = r[i].high, gh = r[i + 2].low;
+            bool filled = false;
+            for(int j = i + 3; j < n; j++)
+            {
+               if(r[j].low <= gl) { filled = true; break; }
+            }
+            if(!filled) { found = i; fLow = gl; fHigh = gh; break; }
+         }
+         else if(side == -1 && r[i + 2].high < r[i].low)
+         {
+            double gl = r[i + 2].high, gh = r[i].low;
+            bool filled = false;
+            for(int j = i + 3; j < n; j++)
+            {
+               if(r[j].high >= gh) { filled = true; break; }
+            }
+            if(!filled) { found = i; fLow = gl; fHigh = gh; break; }
+         }
+      }
+      if(found >= 0)
+      {
+         if(price >= fLow - tol && price <= fHigh + tol)
+         {
+            res.inFvg = true;
+            why += "قیمت داخل FVG (شکاف قیمتی) هم‌جهت؛ ";
+         }
+      }
+   }
+
+   //--- سوییپ لیکوییدیتی: سایه‌ای که کف/سقف قبلی را زد و برگشت
+   {
+      int back = 12;
+      if(n > back + 10)
+      {
+         double priorLow = 1e100, priorHigh = -1e100;
+         for(int j = n - back - 10; j < n - back; j++)
+         {
+            if(r[j].low < priorLow) priorLow = r[j].low;
+            if(r[j].high > priorHigh) priorHigh = r[j].high;
+         }
+         for(int j = n - back; j < n; j++)
+         {
+            if(side == 1 && r[j].low < priorLow && r[j].close > priorLow)
+            {
+               res.sweep = true;
+               why += "سوییپ لیکوییدیتی در کف و برگشت؛ ";
+               break;
+            }
+            if(side == -1 && r[j].high > priorHigh && r[j].close < priorHigh)
+            {
+               res.sweep = true;
+               why += "سوییپ لیکوییدیتی در سقف و برگشت؛ ";
+               break;
+            }
+         }
+      }
+   }
+
+   //--- ناحیهٔ ارزان/گران (Premium / Discount)
+   {
+      int lb = MathMin(n, 50);
+      double hi = -1e100, lo = 1e100;
+      for(int j = n - lb; j < n; j++)
+      {
+         if(r[j].high > hi) hi = r[j].high;
+         if(r[j].low < lo) lo = r[j].low;
+      }
+      double mid = (hi + lo) / 2.0;
+      if(hi > lo)
+      {
+         if(side == 1 && price < mid)
+         {
+            res.discount = true;
+            why += "قیمت در ناحیهٔ ارزان (Discount)؛ ";
+         }
+         else if(side == -1 && price > mid)
+         {
+            res.discount = true;
+            why += "قیمت در ناحیهٔ گران (Premium)؛ ";
+         }
+      }
+   }
+
+   //--- جمع امتیاز
+   int bonus = 0;
+   if(bias != 0)
+   {
+      if(bias == side)
+      {
+         bonus += 8;
+         why = (res.choch ? "ساختار CHoCH (تغییر روند) هم‌جهت؛ " : "ساختار BOS (شکست روند) هم‌جهت؛ ") + why;
+      }
+      else
+      {
+         bonus -= 15;
+         why = "ساختار اسمارت مانی خلاف جهت سیگنال؛ " + why;
+      }
+   }
+   else
+   {
+      why = "ساختار بازار روشن نیست؛ " + why;
+   }
+   if(res.inOb) bonus += 5;
+   if(res.inFvg) bonus += 4;
+   if(res.sweep) bonus += 4;
+   if(res.discount) bonus += 3;
+   if(bonus > 20) bonus = 20;
+   if(bonus < -20) bonus = -20;
+   res.bonus = bonus;
+   res.reasons = why;
+   return true;
+}
+
+bool EvalSmc(string sym, int side, SmcResult &res)
+{
+   res.bias = 0;
+   res.choch = false;
+   res.inOb = false;
+   res.inFvg = false;
+   res.sweep = false;
+   res.discount = false;
+   res.bonus = 0;
+   res.reasons = "";
+   if(!InpUseSmc || side == 0) return false;
+
+   MqlRates r[];
+   ArraySetAsSeries(r, false);
+   int got = CopyRates(sym, InpSmcTf, 1, 200, r);
+   if(got < 60)
+   {
+      res.reasons = "کندل کافی برای تحلیل اسمارت مانی نیست";
+      return false;
+   }
+   return SmcOnSeries(r, side, res);
 }
 
 //+------------------------------------------------------------------+
@@ -1168,7 +1441,9 @@ void RunScan(bool kickoff)
       AddLine(lines, "حالت: " + (InpDryRun ? "آزمون خشک" : "واقعی") +
                     (canTrade ? "" : " · اجازهٔ معامله در متاتریدر روشن نیست (Algo Trading)") +
                     " · نمادها: " + IntegerToString(gSymbolCount));
-      AddLine(lines, "تایم‌فریم ورود: " + TfName(InpEntryTf) + " · نرخ برد امروز: " +
+      AddLine(lines, "تایم‌فریم ورود: " + TfName(InpEntryTf) + " · اسمارت مانی: " +
+                    (InpUseSmc ? "روشن (" + TfName(InpSmcTf) + " — ساختار/OB/FVG)" : "خاموش") +
+                    " · نرخ برد امروز: " +
                     (winsToday + lossesToday > 0 ? Fa1(winRate) + "٪ (" + IntegerToString(winsToday) + " برد / " + IntegerToString(lossesToday) + " باخت)" : "هنوز معاملهٔ بسته‌شده‌ای نیست") +
                     " · نرخ برد هدف: " + Fa1(InpTargetWinRatePct) + "٪");
       string full = JoinLines(lines, "\r\n");
@@ -1214,16 +1489,44 @@ void RunScan(bool kickoff)
 
       string sigName = (ev.side == 1) ? "خرید" : ((ev.side == -1) ? "فروش" : "صبر");
 
-      if(ev.side == 0) { skipReason = "سیگنال روشن نیست"; nWait++; }
-      else if(ev.confidence < minConf)
+      //--- اسمارت مانی: ساختار بازار (BOS/CHoCH)، اوردربلاک، FVG، سوییپ لیکوییدیتی
+      SmcResult smc;
+      smc.bias = 0;
+      smc.choch = false;
+      smc.inOb = false;
+      smc.inFvg = false;
+      smc.sweep = false;
+      smc.discount = false;
+      smc.bonus = 0;
+      smc.reasons = "";
+      int adjConf = ev.confidence;
+      if(InpUseSmc && ev.side != 0)
       {
-         skipReason = "اطمینان " + IntegerToString(ev.confidence) + "٪ کمتر از حداقل " + IntegerToString(minConf) + "٪ است";
+         if(EvalSmc(sym, ev.side, smc))
+            adjConf = (int)MathMax(0, MathMin(100, ev.confidence + smc.bonus));
+      }
+
+      if(ev.side == 0) { skipReason = "سیگنال روشن نیست"; nWait++; }
+      else if(adjConf < minConf)
+      {
+         skipReason = "اطمینان " + IntegerToString(adjConf) + "٪ کمتر از حداقل " + IntegerToString(minConf) + "٪ است";
+         if(smc.bonus != 0) skipReason += " (اسمارت مانی " + (smc.bonus > 0 ? "+" : "") + IntegerToString(smc.bonus) + "٪)";
          nLowConf++;
       }
       else if(!(ev.atr > 0.0)) { skipReason = "ATR محاسبه نشد"; nNoData++; }
       else if(!EntryConfirmed(sym, ev.side))
       {
          skipReason = "روند تایم‌فریم ورود هم‌جهت نیست";
+         nBlocked++;
+      }
+      else if(InpUseSmc && InpSmcRequireBias && smc.bias != 0 && smc.bias != ev.side)
+      {
+         skipReason = "ساختار اسمارت مانی خلاف جهت سیگنال است";
+         nBlocked++;
+      }
+      else if(InpUseSmc && InpSmcNeedZone && !smc.inOb && !smc.inFvg)
+      {
+         skipReason = "قیمت داخل اوردربلاک یا FVG هم‌جهت نیست";
          nBlocked++;
       }
 
@@ -1343,8 +1646,11 @@ void RunScan(bool kickoff)
          }
       }
 
-      string info = "اطمینان " + IntegerToString(ev.confidence) + "٪ | اسپرد " + FaPercent(spreadPct) +
-                    " | سود/هزینه " + Fa1(costRatio) + "×";
+      string info = "اطمینان " + IntegerToString(ev.confidence) + "٪" +
+                    (InpUseSmc ? " → " + IntegerToString(adjConf) + "٪ (اسمارت مانی " +
+                                 (smc.bonus > 0 ? "+" : "") + IntegerToString(smc.bonus) + ")" : "") +
+                    " | اسپرد " + FaPercent(spreadPct) + " | سود/هزینه " + Fa1(costRatio) + "×" +
+                    ((InpUseSmc && smc.reasons != "") ? " | اسمارت مانی: " + smc.reasons : "");
 
       if(skipReason != "")
       {
@@ -1606,6 +1912,42 @@ void SelfTest()
    else
    {
       msg += " [حجم صفر — اطلاعات حجم/تیک نماد " + _Symbol + " را بررسی کنید]";
+   }
+
+   // ۵) اسمارت مانی: ساختار صعودی در سری مصنوعی
+   total++;
+   {
+      double anchors[] = {100, 106, 101, 108, 103, 112, 105, 116, 108, 121, 112, 126, 116, 132};
+      int seg = 5;
+      int an = ArraySize(anchors);
+      int bn = an * seg;
+      MqlRates smcBars[];
+      ArrayResize(smcBars, bn);
+      for(int i = 0; i < bn; i++)
+      {
+         int k = i / seg;
+         double p0 = anchors[k];
+         double p1 = (k + 1 < an) ? anchors[k + 1] : anchors[k];
+         double f = (double)(i % seg) / (double)seg;
+         double px = p0 + (p1 - p0) * f;
+         double pv = (i > 0) ? smcBars[i - 1].close : p0;
+         smcBars[i].open = pv;
+         smcBars[i].close = px;
+         smcBars[i].high = MathMax(pv, px) + 0.2;
+         smcBars[i].low = MathMin(pv, px) - 0.2;
+         smcBars[i].tick_volume = 1000;
+         smcBars[i].time = (datetime)(1700000000 + i * 900);
+      }
+      SmcResult sres;
+      if(SmcOnSeries(smcBars, 1, sres) && sres.bias == 1)
+      {
+         msg += " [اسمارت مانی: ساختار صعودی ✓]";
+      }
+      else
+      {
+         fails++;
+         msg += " [اسمارت مانی: ناموفق ✗]";
+      }
    }
 
    PrintFormat("خودآزمون VahidBot %s — %s%s", BOT_VERSION, fails == 0 ? "موفق ✓" : "ناموفق ✗", msg);
