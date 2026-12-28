@@ -20,9 +20,11 @@
 
 نکته‌ها:
 - بات به همان حساب بروکری که در متاتریدر وارد شده وصل است و کلید API لازم ندارد.
-- آزمون خشک به‌طور پیش‌فرض روشن است؛ سفارش واقعی ثبت نمی‌شود تا خودتان خاموشش کنید.
-- گزارش‌ها در File → Open Data Folder → MQL5\Files\VahidBot ذخیره می‌شوند.
+- پیش‌فرض InpDryRun=false است یعنی سفارش واقعی ثبت می‌شود؛ برای آزمون بی‌خطر آن را true کنید.
+- گزارش‌ها و دانش یادگیری در File → Open Data Folder → MQL5\Files\VahidBot ذخیره می‌شوند.
 - روی چارت دو دکمه می‌آید: «اجرای بررسی روزانه» و «توقف اضطراری».
 - ایمیل گزارش: Tools → Options → Email را تنظیم کنید و InpSendEmail را true کنید.
 
-لینک همیشگی دانلود: https://github.com/vahid1426/vahid-estate/releases/download/mt5-bot/VahidTradeBot.ex5
+صفحهٔ دانلود (همیشه آخرین نسخه): https://vahid1426.github.io/vahid-estate/download.html
+لینک مستقیم ex5: https://vahid1426.github.io/vahid-estate/download/VahidTradeBot.ex5
+لینک مستقیم بستهٔ zip: https://vahid1426.github.io/vahid-estate/download/VahidTradeBot-MT5.zip
