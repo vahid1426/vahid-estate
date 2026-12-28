@@ -1,12 +1,12 @@
 //+------------------------------------------------------------------+
 //|                                               VahidTradeBot.mq5  |
-//|   پلتفرم معامله — بات متاتریدر ۵ (نسخهٔ ۱.۵۰)                       |
-//|   اسکالپ ۵ دقیقه‌ای + اسمارت مانی (BOS/CHoCH، Order Block، FVG)      |
+//|   پلتفرم معامله — بات متاتریدر ۵ (نسخهٔ ۱.۶۰)                       |
+//|   اسکالپ ۵ دقیقه‌ای + اسمارت مانی + یادگیری از معاملات و اخبار زنده  |
 //+------------------------------------------------------------------+
 #property copyright "Vahid"
 #property link      "https://vahid1426.github.io/vahid-estate/trade.html"
-#property version   "1.50"
-#property description "بات معامله متاتریدر ۵: سشن نیویورک، اسکالپ ۵ دقیقه، تحلیل اسمارت مانی (ساختار بازار، اوردربلاک، FVG، سوییپ لیکوییدیتی)، هدف سود روزانه با جبران ضرر و گزارش پایان سشن."
+#property version   "1.60"
+#property description "بات معامله متاتریدر ۵: اسکالپ ۵ دقیقه، اسمارت مانی (ساختار بازار/OB/FVG)، یادگیری از نتیجهٔ معاملات، فیلتر اخبار تقویم اقتصادی و شاخص ترس و طمع، هدف سود روزانه با جبران ضرر و گزارش پایان سشن."
 
 enum ENUM_SYMBOL_MODE
 {
@@ -52,6 +52,20 @@ input ENUM_TIMEFRAMES InpSmcTf        = PERIOD_M15; // تایم‌فریم تح�
 input bool     InpSmcRequireBias      = true;      // ورود خلاف جهت ساختار بازار رد شود
 input bool     InpSmcNeedZone         = false;     // فقط وقتی قیمت داخل اوردربلاک یا FVG باشد
 
+input group "یادگیری از معاملات (Self-learning)"
+input bool     InpUseLearning         = true;      // یادگیری از نتیجهٔ معاملات و تنظیم اطمینان
+input double   InpLearnMaxAdj         = 12.0;      // حداکثر تغییر اطمینان با یادگیری (٪)
+input int      InpLearnMinSamples     = 4;         // حداقل نمونه در هر زمینه برای اعمال یادگیری
+input double   InpLearnStrength       = 1.0;       // شدت اثر یادگیری (۰٫۵ ملایم، ۲ قوی)
+
+input group "تحلیل لحظه‌ای از اینترنت (اخبار و احساسات بازار)"
+input bool     InpUseCalendar         = true;      // فیلتر اخبار مهم تقویم اقتصادی متاتریدر
+input int      InpNewsAvoidMin        = 15;        // چند دقیقه قبل و بعد از خبر مهم معامله نشود
+input bool     InpUseWebSentiment     = false;     // شاخص ترس و طمع (نیاز به اجازهٔ WebRequest در متاتریدر)
+input string   InpFngUrl              = "https://api.alternative.me/fng/?limit=1&format=json"; // آدرس شاخص ترس و طمع
+input int      InpFngExtremeLow       = 20;        // زیر این عدد: ترس شدید (خرید ترجیح دارد)
+input int      InpFngExtremeHigh      = 80;        // بالای این عدد: طمع شدید (فروش ترجیح دارد)
+
 input group "هدف سود روزانه و ریسک"
 input double   InpDailyTargetPct       = 1.0;       // هدف سود روزانه (٪ موجودی)
 input double   InpAvgBoostPct          = 10.0;      // هدف روزانه چند ٪ بالاتر از میانگین ۷ روز اخیر
@@ -72,7 +86,7 @@ input bool     InpSelfTest            = true;      // خودآزمون منطق 
 //+------------------------------------------------------------------+
 //| ثابت‌ها                                                          |
 //+------------------------------------------------------------------+
-#define BOT_VERSION    "1.50"
+#define BOT_VERSION    "1.60"
 #define BTN_STOP       "VahidBot_StopBtn"
 #define BTN_RUN        "VahidBot_RunBtn"
 #define LBL_INFO1      "VahidBot_Info1"
@@ -833,6 +847,447 @@ bool EvalSmc(string sym, int side, SmcResult &res)
 }
 
 //+------------------------------------------------------------------+
+//| یادگیری از نتیجهٔ معاملات (Self-learning)                           |
+//| هر معاملهٔ بسته‌شده با زمینه‌اش (نماد، جهت، دستهٔ اطمینان، امتیاز     |
+//| اسمارت مانی، ساعت نیویورک) ثبت می‌شود و نرخ برد هر زمینه یاد گرفته  |
+//| می‌شود؛ در تصمیم‌های بعدی اطمینان بر همین اساس کم/زیاد می‌شود.       |
+//+------------------------------------------------------------------+
+string gLearnKey[];
+int    gLearnWin[];
+int    gLearnLoss[];
+datetime gLearnCheckAt = 0;
+
+string LearnFileName()  { return DIR_NAME + "\\learn.csv"; }
+string OrdersFileName() { return DIR_NAME + "\\orders.csv"; }
+
+int LearnFind(string k)
+{
+   for(int i = 0; i < ArraySize(gLearnKey); i++)
+      if(gLearnKey[i] == k) return i;
+   return -1;
+}
+
+void LearnAdd(string k, int win, int loss)
+{
+   int i = LearnFind(k);
+   if(i < 0)
+   {
+      i = ArraySize(gLearnKey);
+      ArrayResize(gLearnKey, i + 1);
+      ArrayResize(gLearnWin, i + 1);
+      ArrayResize(gLearnLoss, i + 1);
+      gLearnKey[i] = k;
+      gLearnWin[i] = 0;
+      gLearnLoss[i] = 0;
+   }
+   gLearnWin[i] += win;
+   gLearnLoss[i] += loss;
+}
+
+void LearnReset(string k)
+{
+   int i = LearnFind(k);
+   if(i < 0) return;
+   int n = ArraySize(gLearnKey);
+   for(int j = i; j < n - 1; j++)
+   {
+      gLearnKey[j] = gLearnKey[j + 1];
+      gLearnWin[j] = gLearnWin[j + 1];
+      gLearnLoss[j] = gLearnLoss[j + 1];
+   }
+   ArrayResize(gLearnKey, n - 1);
+   ArrayResize(gLearnWin, n - 1);
+   ArrayResize(gLearnLoss, n - 1);
+}
+
+void LearnLoad()
+{
+   ArrayResize(gLearnKey, 0);
+   ArrayResize(gLearnWin, 0);
+   ArrayResize(gLearnLoss, 0);
+   int h = FileOpen(LearnFileName(), FILE_READ|FILE_TXT|FILE_UNICODE);
+   if(h == INVALID_HANDLE) return;
+   while(!FileIsEnding(h))
+   {
+      string s = TrimStr(FileReadString(h));
+      if(s == "") continue;
+      string p[];
+      if(StringSplit(s, ',', p) < 3) continue;
+      LearnAdd(p[0], (int)StringToInteger(p[1]), (int)StringToInteger(p[2]));
+   }
+   FileClose(h);
+}
+
+void LearnSave()
+{
+   FolderCreate(DIR_NAME);
+   int h = FileOpen(LearnFileName(), FILE_WRITE|FILE_TXT|FILE_UNICODE);
+   if(h == INVALID_HANDLE) return;
+   for(int i = 0; i < ArraySize(gLearnKey); i++)
+      FileWriteString(h, gLearnKey[i] + "," + IntegerToString(gLearnWin[i]) + "," + IntegerToString(gLearnLoss[i]) + "\r\n");
+   FileClose(h);
+}
+
+double LearnKeyRate(string k, int &cnt)
+{
+   cnt = 0;
+   int i = LearnFind(k);
+   if(i < 0) return 0.5;
+   cnt = gLearnWin[i] + gLearnLoss[i];
+   return ((double)gLearnWin[i] + 1.0) / ((double)cnt + 2.0); // هموارشده (Bayes)
+}
+
+string HourBucket(int nyHour)
+{
+   if(nyHour < 10) return "H0";
+   if(nyHour < 13) return "H1";
+   if(nyHour < 16) return "H2";
+   return "H3";
+}
+
+string BonusBucket(int bonus)
+{
+   if(bonus <= -10) return "B0";
+   if(bonus < 0) return "B1";
+   if(bonus < 8) return "B2";
+   if(bonus < 15) return "B3";
+   return "B4";
+}
+
+string ConfBucket(int conf)
+{
+   if(conf < 65) return "C0";
+   if(conf < 75) return "C1";
+   if(conf < 85) return "C2";
+   return "C3";
+}
+
+int NyHourOf(datetime serverTime)
+{
+   MqlDateTime dt;
+   TimeToStruct(serverTime - NyOffsetSeconds(), dt);
+   return dt.hour;
+}
+
+// پیش‌بینی درصد اطمینان بر اساس دانش یادگرفته‌شده
+int LearnAdjFor(string sym, int side, int bonus, int conf, string &bestWhy)
+{
+   bestWhy = "";
+   if(!InpUseLearning || side == 0) return 0;
+
+   string sideS = (side == 1) ? "buy" : "sell";
+   int nyHour = NyHourOf(TimeTradeServer());
+
+   string keys[5];
+   keys[0] = "SYM:" + sym + ":" + sideS;
+   keys[1] = "SIDE:" + sideS;
+   keys[2] = "BONUS:" + BonusBucket(bonus) + ":" + sideS;
+   keys[3] = "CONF:" + ConfBucket(conf);
+   keys[4] = "HOUR:" + HourBucket(nyHour);
+
+   double sum = 0.0;
+   int used = 0;
+   double bestDev = 0.0;
+   string bestKey = "";
+
+   for(int i = 0; i < 5; i++)
+   {
+      int cnt = 0;
+      double r = LearnKeyRate(keys[i], cnt);
+      if(cnt < InpLearnMinSamples) continue;
+      double dev = (r - 0.5) * 2.0;
+      sum += dev;
+      used++;
+      if(MathAbs(dev) > MathAbs(bestDev)) { bestDev = dev; bestKey = keys[i]; }
+   }
+
+   if(used == 0) return 0;
+   double adj = sum / (double)used * InpLearnMaxAdj * InpLearnStrength;
+   int a = (int)MathRound(adj);
+   int lim = (int)MathMax(1.0, InpLearnMaxAdj);
+   if(a > lim) a = lim;
+   if(a < -lim) a = -lim;
+
+   if(bestKey != "")
+   {
+      int cnt2 = 0;
+      double r2 = LearnKeyRate(bestKey, cnt2);
+      bestWhy = "تاریخچهٔ " + bestKey + ": برد " + Fa1(r2 * 100.0) + "٪ در " + IntegerToString(cnt2) + " نمونه";
+   }
+   return a;
+}
+
+// ثبت ویژگی‌های سفارش برای یادگیری بعد از بسته شدن
+void JournalAdd(string sym, int side, int conf, int bonus)
+{
+   FolderCreate(DIR_NAME);
+   int h = FileOpen(OrdersFileName(), FILE_READ|FILE_WRITE|FILE_TXT|FILE_UNICODE);
+   if(h == INVALID_HANDLE) h = FileOpen(OrdersFileName(), FILE_WRITE|FILE_TXT|FILE_UNICODE);
+   if(h == INVALID_HANDLE) return;
+   FileSeek(h, 0, SEEK_END);
+   string line = IntegerToString((long)gLastOrderTicket) + "," + sym + "," + IntegerToString(side) + "," +
+                 IntegerToString(conf) + "," + IntegerToString(bonus) + "," +
+                 IntegerToString((long)TimeTradeServer()) + ",0\r\n";
+   FileWriteString(h, line);
+   FileClose(h);
+}
+
+// بررسی معاملات بسته‌شده و به‌روزرسانی دانش
+void UpdateLearning()
+{
+   if(!InpUseLearning) return;
+   datetime now = TimeTradeServer();
+   if(gLearnCheckAt > 0 && (now - gLearnCheckAt) < 45) return;
+   gLearnCheckAt = now;
+
+   string rows[];
+   ArrayResize(rows, 0);
+   int h = FileOpen(OrdersFileName(), FILE_READ|FILE_TXT|FILE_UNICODE);
+   if(h == INVALID_HANDLE) return;
+   while(!FileIsEnding(h))
+   {
+      string s = TrimStr(FileReadString(h));
+      if(s != "") AddLine(rows, s);
+   }
+   FileClose(h);
+   int total = ArraySize(rows);
+   if(total == 0) return;
+
+   if(!HistorySelect(now - 14 * 86400, now + 60)) return;
+   int dtot = HistoryDealsTotal();
+   bool changed = false;
+
+   for(int i = 0; i < dtot; i++)
+   {
+      ulong tk = HistoryDealGetTicket(i);
+      if(tk == 0) continue;
+      if(HistoryDealGetInteger(tk, DEAL_MAGIC) != InpMagic) continue;
+      ENUM_DEAL_ENTRY en = (ENUM_DEAL_ENTRY)HistoryDealGetInteger(tk, DEAL_ENTRY);
+      if(en != DEAL_ENTRY_OUT && en != DEAL_ENTRY_OUT_BY) continue;
+
+      long posId = (long)HistoryDealGetInteger(tk, DEAL_POSITION_ID);
+      datetime dtime = (datetime)HistoryDealGetInteger(tk, DEAL_TIME);
+      string dsym = HistoryDealGetString(tk, DEAL_SYMBOL);
+      double profit = HistoryDealGetDouble(tk, DEAL_PROFIT) + HistoryDealGetDouble(tk, DEAL_COMMISSION) +
+                      HistoryDealGetDouble(tk, DEAL_SWAP);
+
+      int match = -1;
+      for(int r = 0; r < total && match < 0; r++)
+      {
+         string p[];
+         if(StringSplit(rows[r], ',', p) < 7) continue;
+         if(p[6] != "0") continue;
+         if((long)StringToInteger(p[0]) == posId) match = r;
+      }
+      if(match < 0)
+      {
+         for(int r = 0; r < total; r++)
+         {
+            string p[];
+            if(StringSplit(rows[r], ',', p) < 7) continue;
+            if(p[6] != "0") continue;
+            if(p[1] != dsym) continue;
+            if((long)StringToInteger(p[5]) > (long)dtime) continue;
+            match = r;
+         }
+      }
+      if(match < 0) continue;
+
+      string p[];
+      if(StringSplit(rows[match], ',', p) < 7) continue;
+      int side = (int)StringToInteger(p[2]);
+      int conf = (int)StringToInteger(p[3]);
+      int bonus = (int)StringToInteger(p[4]);
+      datetime otime = (datetime)StringToInteger(p[5]);
+
+      if(profit != 0.0)
+      {
+         int win = (profit > 0.0) ? 1 : 0;
+         string sideS = (side == 1) ? "buy" : "sell";
+         int nyH = NyHourOf(otime);
+         LearnAdd("SYM:" + p[1] + ":" + sideS, win, 1 - win);
+         LearnAdd("SIDE:" + sideS, win, 1 - win);
+         LearnAdd("BONUS:" + BonusBucket(bonus) + ":" + sideS, win, 1 - win);
+         LearnAdd("CONF:" + ConfBucket(conf), win, 1 - win);
+         LearnAdd("HOUR:" + HourBucket(nyH), win, 1 - win);
+         string line = "یادگیری از معاملهٔ " + p[1] + " (" + (side == 1 ? "خرید" : "فروش") + "، اطمینان " +
+                       IntegerToString(conf) + "٪، اسمارت مانی " + IntegerToString(bonus) + "): " +
+                       (win == 1 ? "برد" : "باخت") + " " + FaMoney(profit) + " → دانش به‌روز شد";
+         Print(line);
+         LogSession(Ymd(0), line);
+      }
+
+      p[6] = "1";
+      string merged = "";
+      for(int q = 0; q < ArraySize(p); q++) merged += ((q > 0) ? "," : "") + p[q];
+      rows[match] = merged;
+      changed = true;
+   }
+
+   if(changed)
+   {
+      int w = FileOpen(OrdersFileName(), FILE_WRITE|FILE_TXT|FILE_UNICODE);
+      if(w != INVALID_HANDLE)
+      {
+         for(int r = 0; r < total; r++) FileWriteString(w, rows[r] + "\r\n");
+         FileClose(w);
+      }
+      LearnSave();
+   }
+}
+
+string LearnSummary()
+{
+   int keys = ArraySize(gLearnKey);
+   int w = 0, l = 0;
+   for(int i = 0; i < keys; i++) { w += gLearnWin[i]; l += gLearnLoss[i]; }
+   if(w + l == 0) return "هنوز تجربه‌ای ثبت نشده";
+   return IntegerToString(keys) + " زمینه · " + IntegerToString(w + l) + " نتیجه (" +
+          IntegerToString(w) + " برد / " + IntegerToString(l) + " باخت · برد " +
+          Fa1((double)w / (double)(w + l) * 100.0) + "٪)";
+}
+
+//+------------------------------------------------------------------+
+//| تحلیل لحظه‌ای از اینترنت: تقویم اقتصادی متاتریدر + ترس و طمع        |
+//+------------------------------------------------------------------+
+string gCalCur[8];
+bool   gCalBlocked[8];
+string gCalName[8];
+datetime gCalAt[8];
+int    gCalCount = 0;
+
+bool CalendarCurrencyBlocked(string cur, string &evName)
+{
+   evName = "";
+   for(int i = 0; i < gCalCount; i++)
+   {
+      if(gCalCur[i] == cur)
+      {
+         if(TimeTradeServer() - gCalAt[i] < 300)
+         {
+            evName = gCalName[i];
+            return gCalBlocked[i];
+         }
+         gCalAt[i] = 0; // منقضی شد → دوباره بگیر
+      }
+   }
+
+   datetime now = TimeTradeServer();
+   datetime from = now - InpNewsAvoidMin * 60;
+   datetime to = now + InpNewsAvoidMin * 60;
+   bool blocked = false;
+   string name = "";
+   MqlCalendarValue vals[];
+   ResetLastError();
+   int n = CalendarValueHistory(vals, from, to, NULL, cur);
+   if(n > 0)
+   {
+      for(int i = 0; i < n; i++)
+      {
+         MqlCalendarEvent evc;
+         if(!CalendarEventById(vals[i].event_id, evc)) continue;
+         if(evc.importance != CALENDAR_IMPORTANCE_HIGH) continue;
+         blocked = true;
+         name = evc.name;
+         break;
+      }
+   }
+
+   int idx = -1;
+   for(int i = 0; i < gCalCount; i++)
+      if(gCalCur[i] == cur) { idx = i; break; }
+   if(idx < 0 && gCalCount < 8)
+   {
+      idx = gCalCount;
+      gCalCur[idx] = cur;
+      gCalCount++;
+   }
+   if(idx >= 0)
+   {
+      gCalBlocked[idx] = blocked;
+      gCalName[idx] = name;
+      gCalAt[idx] = now;
+   }
+   evName = name;
+   return blocked;
+}
+
+bool NewsBlocked(string sym, string &why)
+{
+   why = "";
+   if(!InpUseCalendar || InpNewsAvoidMin <= 0) return false;
+   string c1 = SymbolInfoString(sym, SYMBOL_CURRENCY_BASE);
+   string c2 = SymbolInfoString(sym, SYMBOL_CURRENCY_PROFIT);
+   if(c1 == "" && c2 == "") return false;
+   string curs[2];
+   int cc = 0;
+   if(c1 != "") { curs[cc] = c1; cc++; }
+   if(c2 != "" && c2 != c1) { curs[cc] = c2; cc++; }
+   for(int i = 0; i < cc; i++)
+   {
+      string evName = "";
+      if(CalendarCurrencyBlocked(curs[i], evName))
+      {
+         why = "خبر مهم تقویم اقتصادی (" + curs[i] + (evName != "" ? " — " + evName : "") + ") در ±" +
+               IntegerToString(InpNewsAvoidMin) + " دقیقه";
+         return true;
+      }
+   }
+   return false;
+}
+
+double gFngVal = -1.0;
+datetime gFngAt = 0;
+
+bool IsCryptoSymbol(string sym)
+{
+   string ups = sym;
+   StringToUpper(ups);
+   string coins[] = {"BTC", "ETH", "XRP", "SOL", "DOGE", "ADA", "LTC", "BNB", "DOT", "AVAX", "LINK", "MATIC",
+                     "SHIB", "TRX", "BCH", "ATOM", "XMR", "ETC", "XLM", "FIL", "NEAR", "APT", "ARB", "OP",
+                     "SUI", "TON", "PEPE", "UNI", "AAVE"};
+   for(int i = 0; i < ArraySize(coins); i++)
+      if(StringFind(ups, coins[i], 0) >= 0) return true;
+   return false;
+}
+
+// شاخص ترس و طمع (crypto) از alternative.me — نیاز به اجازهٔ WebRequest دارد
+double GetFearGreed()
+{
+   if(!InpUseWebSentiment) return -1.0;
+   datetime now = TimeTradeServer();
+   if(gFngVal >= 0.0 && (now - gFngAt) < 1800) return gFngVal;
+
+   char data[], result[];
+   string resHeaders = "";
+   ResetLastError();
+   int code = WebRequest("GET", InpFngUrl, "", 5000, data, result, resHeaders);
+   if(code != 200)
+   {
+      if(gFngVal >= 0.0) return gFngVal;
+      return -1.0;
+   }
+   string body = CharArrayToString(result);
+   int pos = StringFind(body, "\"value\"", 0);
+   if(pos < 0) return -1.0;
+   pos = StringFind(body, ":", pos);
+   if(pos < 0) return -1.0;
+   string nums = "";
+   int n = StringLen(body);
+   for(int i = pos + 1; i < n; i++)
+   {
+      ushort ch = StringGetCharacter(body, i);
+      if(ch >= '0' && ch <= '9') nums += ShortToString(ch);
+      else if(nums != "") break;
+   }
+   if(nums == "") return -1.0;
+   double v = (double)StringToInteger(nums);
+   gFngVal = v;
+   gFngAt = now;
+   return v;
+}
+
+//+------------------------------------------------------------------+
 //| ارزیابی سری‌ها → سیگنال + درصد اطمینان + ATR                        |
 //+------------------------------------------------------------------+
 bool EvalSeries(const MqlRates &r[], const MqlRates &h4[], SigResult &res)
@@ -1446,6 +1901,9 @@ void RunScan(bool kickoff)
                     " · نرخ برد امروز: " +
                     (winsToday + lossesToday > 0 ? Fa1(winRate) + "٪ (" + IntegerToString(winsToday) + " برد / " + IntegerToString(lossesToday) + " باخت)" : "هنوز معاملهٔ بسته‌شده‌ای نیست") +
                     " · نرخ برد هدف: " + Fa1(InpTargetWinRatePct) + "٪");
+      AddLine(lines, "یادگیری: " + (InpUseLearning ? "روشن — " + LearnSummary() : "خاموش") +
+                    " · اخبار تقویم اقتصادی: " + (InpUseCalendar ? "فیلتر ±" + IntegerToString(InpNewsAvoidMin) + " دقیقه" : "خاموش") +
+                    " · ترس و طمع: " + (InpUseWebSentiment ? "روشن" : "خاموش"));
       string full = JoinLines(lines, "\r\n");
       Print(full);
       LogSession(today, full);
@@ -1506,6 +1964,42 @@ void RunScan(bool kickoff)
             adjConf = (int)MathMax(0, MathMin(100, ev.confidence + smc.bonus));
       }
 
+      //--- یادگیری از معاملات گذشته: اطمینان بر اساس نرخ برد یادگرفته‌شده تنظیم می‌شود
+      string aiWhy = "";
+      if(InpUseSmc && smc.reasons != "") aiWhy += smc.reasons;
+      if(ev.side != 0)
+      {
+         if(InpUseLearning)
+         {
+            string lwhy = "";
+            int ladj = LearnAdjFor(sym, ev.side, smc.bonus, adjConf, lwhy);
+            if(ladj != 0)
+            {
+               adjConf = (int)MathMax(0.0, MathMin(100.0, (double)adjConf + (double)ladj));
+               aiWhy += "یادگیری " + (ladj > 0 ? "+" : "") + IntegerToString(ladj) + "٪" +
+                        (lwhy != "" ? " (" + lwhy + ")" : "") + "؛ ";
+            }
+         }
+         //--- شاخص ترس و طمع برای نمادهای کریپتو (نگاه خلاف‌جهت به احساسات افراطی)
+         if(InpUseWebSentiment && IsCryptoSymbol(sym))
+         {
+            double fng = GetFearGreed();
+            if(fng >= 0.0)
+            {
+               if(fng <= (double)InpFngExtremeLow)
+               {
+                  if(ev.side == 1) { adjConf = (int)MathMin(100, adjConf + 4); aiWhy += "ترس شدید بازار (FNG " + IntegerToString((int)fng) + ") به نفع خرید؛ "; }
+                  else { adjConf = (int)MathMax(0, adjConf - 6); aiWhy += "ترس شدید بازار (FNG " + IntegerToString((int)fng) + ") مخالف فروش؛ "; }
+               }
+               else if(fng >= (double)InpFngExtremeHigh)
+               {
+                  if(ev.side == -1) { adjConf = (int)MathMin(100, adjConf + 4); aiWhy += "طمع شدید بازار (FNG " + IntegerToString((int)fng) + ") به نفع فروش؛ "; }
+                  else { adjConf = (int)MathMax(0, adjConf - 6); aiWhy += "طمع شدید بازار (FNG " + IntegerToString((int)fng) + ") مخالف خرید؛ "; }
+               }
+            }
+         }
+      }
+
       if(ev.side == 0) { skipReason = "سیگنال روشن نیست"; nWait++; }
       else if(adjConf < minConf)
       {
@@ -1528,6 +2022,15 @@ void RunScan(bool kickoff)
       {
          skipReason = "قیمت داخل اوردربلاک یا FVG هم‌جهت نیست";
          nBlocked++;
+      }
+      else if(InpUseCalendar && InpNewsAvoidMin > 0)
+      {
+         string newsWhy = "";
+         if(NewsBlocked(sym, newsWhy))
+         {
+            skipReason = newsWhy;
+            nBlocked++;
+         }
       }
 
       long tmode = SymbolInfoInteger(sym, SYMBOL_TRADE_MODE);
@@ -1650,7 +2153,7 @@ void RunScan(bool kickoff)
                     (InpUseSmc ? " → " + IntegerToString(adjConf) + "٪ (اسمارت مانی " +
                                  (smc.bonus > 0 ? "+" : "") + IntegerToString(smc.bonus) + ")" : "") +
                     " | اسپرد " + FaPercent(spreadPct) + " | سود/هزینه " + Fa1(costRatio) + "×" +
-                    ((InpUseSmc && smc.reasons != "") ? " | اسمارت مانی: " + smc.reasons : "");
+                    (aiWhy != "" ? " | تحلیل: " + aiWhy : "");
 
       if(skipReason != "")
       {
@@ -1682,6 +2185,7 @@ void RunScan(bool kickoff)
       if(ok)
       {
          placed++;
+         if(InpUseLearning) JournalAdd(sym, ev.side, adjConf, smc.bonus);
          string line = "- " + sym + ": " + sigName + " | " + info + " | ریسک " + FaMoney(riskAmt) + " " + ccy +
                        " | حجم " + DoubleToString(vol, VolumeDigits(sym)) + " | سفارش limit #" +
                        IntegerToString((long)gLastOrderTicket) + " در " + DoubleToString(entry, digits) +
@@ -1950,6 +2454,26 @@ void SelfTest()
       }
    }
 
+   // ۶) یادگیری: نرخ برد با نمونه‌های برد باید بالای ۵۰٪ باشد
+   total++;
+   {
+      string k = "TEST:KEY";
+      LearnReset(k);
+      for(int i = 0; i < 6; i++) LearnAdd(k, 1, 0);
+      int cnt = 0;
+      double rt = LearnKeyRate(k, cnt);
+      if(cnt == 6 && rt > 0.7)
+      {
+         msg += " [یادگیری: نرخ برد " + Fa1(rt * 100.0) + "٪ ✓]";
+      }
+      else
+      {
+         fails++;
+         msg += " [یادگیری: ناموفق ✗]";
+      }
+      LearnReset(k);
+   }
+
    PrintFormat("خودآزمون VahidBot %s — %s%s", BOT_VERSION, fails == 0 ? "موفق ✓" : "ناموفق ✗", msg);
    if(fails > 0) Print("هشدار: خودآزمون ناموفق بود؛ در صورت نیاز ورودی‌ها را بررسی کنید");
 }
@@ -2150,6 +2674,11 @@ void BuildSymbolList()
 int OnInit()
 {
    EnsureFolder();
+   if(InpUseLearning)
+   {
+      LearnLoad();
+      Print("یادگیری فعال است — دانش ذخیره‌شده: ", LearnSummary());
+   }
 
    if(InpSymbolMode != SYM_MODE_MANUAL && SymbolsTotal(true) == 0)
       Print("Market Watch خالی است — چند نماد را در Market Watch باز کنید یا حالت «فهرست دستی» را با نام دقیق بروکر پر کنید");
@@ -2208,6 +2737,7 @@ void OnTick()
 void OnTimer()
 {
    UpdatePanel();
+   UpdateLearning();
    if(gEmergencyStop) return;
 
    int today = Ymd(0);
