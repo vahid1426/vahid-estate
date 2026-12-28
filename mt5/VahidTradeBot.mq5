@@ -1179,9 +1179,9 @@ bool CalendarCurrencyBlocked(string cur, string &evName)
    string name = "";
    MqlCalendarValue vals[];
    ResetLastError();
-   int n = CalendarValueHistory(vals, from, to, NULL, cur);
-   if(n > 0)
+   if(CalendarValueHistory(vals, from, to, NULL, cur))
    {
+      int n = ArraySize(vals);
       for(int i = 0; i < n; i++)
       {
          MqlCalendarEvent evc;
