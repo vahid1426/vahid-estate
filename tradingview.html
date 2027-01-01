@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0E6E76">
+<meta name="format-detection" content="telephone=no">
+<title>اندیکاتور تریدینگ‌ویو — Vahid Smart Money</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  html{-webkit-text-size-adjust:100%}
+  :root{
+    --bg:#F5EFE2;--surface:#FFFEFA;--surface2:#FAF5E9;--surface3:#F2EBDA;
+    --ink:#1E2C35;--ink2:#54666F;--ink3:#889690;
+    --brand:#0E6E76;--brandSoft:rgba(14,110,118,.12);--onBrand:#fff;
+    --line:#E3D9BF;--ok:#3B7D52;--okS:#E3EFE6;
+    --r:18px;--rs:12px;
+    --sh:0 1px 2px rgba(30,44,53,.05),0 12px 28px -16px rgba(30,44,53,.3);
+  }
+  [data-theme="dark"]{
+    --bg:#0E1619;--surface:#152327;--surface2:#1A2A2F;--surface3:#20333A;
+    --ink:#E9F0EE;--ink2:#A9B8BD;--ink3:#7A8B91;
+    --brand:#2BA6AF;--brandSoft:rgba(43,166,175,.16);--onBrand:#04191B;
+    --line:#24363C;--ok:#5DB173;--okS:#15301F;
+    --sh:0 1px 2px rgba(0,0,0,.45),0 12px 28px -16px rgba(0,0,0,.75);
+  }
+  body{background:var(--bg);color:var(--ink);font-family:'Vazirmatn',system-ui,-apple-system,'Segoe UI',sans-serif;
+       font-size:15px;line-height:1.8;-webkit-font-smoothing:antialiased;min-height:100vh}
+  .wrap{max-width:760px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top)) 14px calc(40px + env(safe-area-inset-bottom))}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px}
+  .dot{width:34px;height:34px;border-radius:11px;background:var(--brand);color:var(--onBrand);
+       display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;box-shadow:var(--sh);margin-bottom:14px}
+  h1{font-size:18px;margin:0 0 6px}
+  h2{font-size:15px;margin:0 0 10px}
+  p{margin:0 0 10px;color:var(--ink2)}
+  ol,ul{margin:0;padding-inline-start:20px;color:var(--ink2)}
+  li{margin-bottom:6px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
+  button.b{flex:1;min-width:150px;border:none;border-radius:var(--rs);padding:12px 14px;font-weight:700;font-size:14px;cursor:pointer}
+  button.primary{background:var(--brand);color:var(--onBrand)}
+  button.ghost{background:var(--surface2);color:var(--ink);border:1px solid var(--line)}
+  pre{direction:ltr;text-align:left;background:var(--surface3);border:1px solid var(--line);border-radius:var(--rs);
+      padding:12px;font-family:ui-monospace,Menlo,monospace;font-size:11px;line-height:1.55;overflow:auto;
+      max-height:340px;white-space:pre;margin:0}
+  .ok{background:var(--okS);border:1px solid var(--line);border-radius:var(--rs);padding:10px 12px;font-size:13px;margin-top:10px}
+  .links{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .links a{font-size:12px;color:var(--brand);text-decoration:none;border:1px solid var(--line);
+           border-radius:999px;padding:5px 12px;background:var(--surface2)}
+  table{width:100%;border-collapse:collapse;font-size:13px;color:var(--ink2)}
+  td{border-bottom:1px solid var(--line);padding:7px 4px;vertical-align:top}
+  td:first-child{color:var(--ink);font-weight:600;width:42%}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="brand"><span class="dot">و</span><span>اندیکاتور تریدینگ‌ویو</span></div>
+  </div>
+
+  <div class="card">
+    <h1>Vahid Smart Money — اسکالپ</h1>
+    <p>همان منطق بات متاتریدر ۵ (نسخهٔ ۱.۶۰) روی TradingView: ساختار بازار (BOS/CHoCH)، اوردربلاک، FVG، سوییپ لیکوییدیتی، ناحیهٔ ارزان/گران، امتیازدهی و سیگنال خرید/فروش با حد ضرر و هدف. همهٔ بخش‌ها از تنظیمات اندیکاتور قابل روشن/خاموش و تغییر هستند.</p>
+    <div class="row">
+      <button class="b primary" id="copy">کپی کد Pine</button>
+      <button class="b ghost" id="dl">دانلود فایل pine.</button>
+    </div>
+    <div class="ok" id="status">در حال بارگذاری کد…</div>
+    <div class="links">
+      <a href="./download.html">دانلود بات متاتریدر ۵</a>
+      <a href="./tradingview/README.md">راهنمای کامل</a>
+      <a href="./tradingview/VahidSmartMoney.pine">فایل خام pine.</a>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>افزودن به TradingView (از گوشی یا کامپیوتر)</h2>
+    <ol>
+      <li>در TradingView چارت را باز کنید (پیشنهاد: تایم‌فریم <b>۵ دقیقه</b> مثل بات).</li>
+      <li>دکمهٔ <b>کپی کد Pine</b> بالا را بزنید.</li>
+      <li>در TradingView پایین صفحه <b>Pine Editor</b> را باز کنید و کد را جای‌گذاری کنید (کد قبلی را پاک کنید).</li>
+      <li><b>Save</b> و بعد <b>Add to chart</b>.</li>
+      <li>برای تغییر هر گزینه: روی نام اندیکاتور روی چارت → <b>Settings</b> → تب <b>Inputs</b>.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2>اضافه/کم کردن بخش‌ها روی چارت</h2>
+    <p>در گروه «۱) نمایش بخش‌ها» هر بخش را جدا روشن یا خاموش کنید؛ با خاموش کردن هر بخش، ترسیم‌های آن هم از چارت پاک می‌شود.</p>
+    <table>
+      <tr><td>ساختار بازار (BOS/CHoCH)</td><td>خط و برچسب شکست روند؛ BOS و CHoCH جدا قابل خاموش کردن‌اند</td></tr>
+      <tr><td>اوردربلاک</td><td>ناحیهٔ سفارش مؤسسات با سقف/کف کندل مخالف پیش از شکست</td></tr>
+      <tr><td>FVG</td><td>شکاف سه‌کندلی؛ حداقل اندازه بر حسب ATR قابل تنظیم است</td></tr>
+      <tr><td>سوییپ لیکوییدیتی</td><td>مثلث کف/سقف وقتی سایه سقف/کف قبلی را می‌زند و برمی‌گردد</td></tr>
+      <tr><td>ناحیهٔ ارزان/گران</td><td>سقف/کف/میانه و سایهٔ Discount/Premium</td></tr>
+      <tr><td>EMA / سیگنال / خطوط ورود-حد ضرر-هدف / جدول وضعیت</td><td>هر کدام جدا روشن/خاموش و با رنگ و پارامتر دلخواه</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>کد Pine (برای کپی دستی)</h2>
+    <pre id="code">…</pre>
+  </div>
+</div>
+<script>
+(function(){
+  var KEY='vahidTrade.theme';
+  var saved=null;
+  try{ saved=localStorage.getItem(KEY); }catch(e){}
+  if(saved==='dark'||saved==='light') document.documentElement.setAttribute('data-theme',saved);
+
+  var codeEl=document.getElementById('code');
+  var statusEl=document.getElementById('status');
+  var text='';
+  fetch('tradingview/VahidSmartMoney.pine', {cache:'no-store'})
+    .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.text(); })
+    .then(function(t){
+      text=t;
+      codeEl.textContent=t;
+      statusEl.textContent='کد آماده است ('+t.length+' کاراکتر) — دکمهٔ «کپی کد Pine» را بزنید.';
+    })
+    .catch(function(e){
+      statusEl.textContent='بارگذاری کد ناموفق بود ('+e.message+') — از لینک «فایل خام pine.» استفاده کنید.';
+    });
+
+  document.getElementById('copy').addEventListener('click', function(){
+    if(!text){ return; }
+    var done=function(){ statusEl.textContent='کد کپی شد ✓ — در Pine Editor جای‌گذاری کنید.'; };
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(done, function(){ fallbackCopy(); });
+    } else { fallbackCopy(); }
+    function fallbackCopy(){
+      var ta=document.createElement('textarea');
+      ta.value=text; ta.setAttribute('readonly','');
+      ta.style.position='fixed'; ta.style.opacity='0';
+      document.body.appendChild(ta); ta.select();
+      try{ document.execCommand('copy'); done(); }
+      catch(e){ statusEl.textContent='کپی نشد — کد پایین صفحه را دستی انتخاب و کپی کنید.'; }
+      document.body.removeChild(ta);
+    }
+  });
+
+  document.getElementById('dl').addEventListener('click', function(){
+    var a=document.createElement('a');
+    a.href='tradingview/VahidSmartMoney.pine';
+    a.download='VahidSmartMoney.pine';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  });
+})();
+</script>
+</body>
+</html>

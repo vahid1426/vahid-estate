@@ -1,0 +1,578 @@
+//@version=5
+//====================================================================================
+//  Vahid Smart Money — اسکالپ (BOS/CHoCH + Order Block + FVG + Liquidity Sweep)
+//  هم‌منطق با بات متاتریدر ۵ نسخهٔ ۱.۶۰ (بدون بخش یادگیری، چون در وب ممکن نیست)
+//  همهٔ بخش‌ها از تنظیمات اندیکاتور روشن/خاموش و قابل تنظیم هستند.
+//====================================================================================
+indicator("Vahid Smart Money — اسکالپ", shorttitle="VahidSM", overlay=true,
+     max_bars_back=1000, max_boxes_count=500, max_lines_count=500, max_labels_count=500)
+
+// ============================ گروه‌ها ============================
+const string G_SHOW = "۱) نمایش بخش‌ها (روشن/خاموش کردن روی چارت)"
+const string G_EMA  = "۲) میانگین‌های متحرک"
+const string G_STR  = "۳) ساختار بازار (BOS / CHoCH)"
+const string G_OB   = "۴) اوردربلاک (Order Block)"
+const string G_FVG  = "۵) شکاف قیمتی (FVG / Imbalance)"
+const string G_SWP  = "۶) سوییپ لیکوییدیتی"
+const string G_EQ   = "۷) ناحیهٔ ارزان/گران (Discount / Premium)"
+const string G_HTF  = "۸) تأیید تایم‌فریم بالاتر"
+const string G_SIG  = "۹) سیگنال و نسبت ریسک/بازده"
+const string G_TBL  = "۱۰) جدول وضعیت"
+
+// ============================ ۱) نمایش بخش‌ها ============================
+showEma    = input.bool(true,  "میانگین‌های متحرک", group=G_SHOW)
+showStruct = input.bool(true,  "ساختار بازار (BOS/CHoCH)", group=G_SHOW)
+showOb     = input.bool(true,  "اوردربلاک‌ها", group=G_SHOW)
+showFvg    = input.bool(true,  "شکاف‌های FVG", group=G_SHOW)
+showSweepM = input.bool(true,  "علامت سوییپ لیکوییدیتی", group=G_SHOW)
+showEq     = input.bool(true,  "ناحیهٔ ارزان/گران", group=G_SHOW)
+showSignal = input.bool(true,  "فلش سیگنال خرید/فروش", group=G_SHOW)
+showSlTp   = input.bool(true,  "خطوط ورود / حد ضرر / هدف", group=G_SHOW)
+showBg     = input.bool(false, "رنگ پس‌زمینهٔ ساختار", group=G_SHOW)
+
+// ============================ ۲) میانگین‌های متحرک ============================
+emaFLen   = input.int(20,  "دورهٔ EMA سریع", minval=1, group=G_EMA)
+emaMLen   = input.int(50,  "دورهٔ EMA میانی", minval=1, group=G_EMA)
+emaSLen   = input.int(200, "دورهٔ EMA کند", minval=1, group=G_EMA)
+showEmaF  = input.bool(true, "نمایش EMA سریع", group=G_EMA)
+showEmaM  = input.bool(true, "نمایش EMA میانی", group=G_EMA)
+showEmaS  = input.bool(true, "نمایش EMA کند", group=G_EMA)
+colEmaF   = input.color(color.new(#2962FF, 0),  "رنگ EMA سریع", group=G_EMA)
+colEmaM   = input.color(color.new(#FF6D00, 0),  "رنگ EMA میانی", group=G_EMA)
+colEmaS   = input.color(color.new(#AB47BC, 0),  "رنگ EMA کند", group=G_EMA)
+
+emaF = ta.ema(close, emaFLen)
+emaM = ta.ema(close, emaMLen)
+emaS = ta.ema(close, emaSLen)
+
+plot(showEma and showEmaF ? emaF : na, "EMA سریع", color=colEmaF, linewidth=2)
+plot(showEma and showEmaM ? emaM : na, "EMA میانی", color=colEmaM, linewidth=2)
+plot(showEma and showEmaS ? emaS : na, "EMA کند",   color=colEmaS, linewidth=2)
+
+// ============================ ATR (برای تلورانس و حد ضرر) ============================
+atrLen    = input.int(14, "دورهٔ ATR", minval=1, group=G_SIG)
+tolMult   = input.float(0.5, "تلورانس ناحیه = ضریب × ATR", minval=0.0, step=0.1, group=G_SIG)
+atr       = ta.atr(atrLen)
+tol       = atr * tolMult
+
+// ============================ ۳) ساختار بازار ============================
+pivLen        = input.int(3,  "طول پیوت (کندل چپ و راست)", minval=1, maxval=20, group=G_STR)
+structValid   = input.int(60, "اعتبار ساختار (کندل) — شکست قدیمی‌تر نادیده گرفته می‌شود", minval=5, group=G_STR)
+minStructGap  = input.int(8,  "حداقل فاصلهٔ برچسب BOS/CHoCH (کندل)", minval=0, group=G_STR)
+showBos       = input.bool(true, "نمایش BOS (شکست ساختار)", group=G_STR)
+showChoch     = input.bool(true, "نمایش CHoCH (تغییر روند)", group=G_STR)
+colBull       = input.color(color.new(#26A69A, 0), "رنگ صعودی", group=G_STR)
+colBear       = input.color(color.new(#EF5350, 0), "رنگ نزولی", group=G_STR)
+colBullBg     = input.color(color.new(#26A69A, 88), "پس‌زمینهٔ صعودی", group=G_STR)
+colBearBg     = input.color(color.new(#EF5350, 88), "پس‌زمینهٔ نزولی", group=G_STR)
+maxStructObjs = input.int(40, "حداکثر خط/برچسب ساختار روی چارت", minval=2, maxval=200, group=G_STR)
+
+var float refHigh       = na
+var int   refHighBar    = na
+var float refLow        = na
+var int   refLowBar     = na
+var int   trend         = 0
+var int   lastBreakBar  = na
+var bool  lastChoch     = false
+var int   lastStructBar = na
+
+var line[]  sLines  = array.new_line()
+var label[] sLabels = array.new_label()
+
+ph = ta.pivothigh(high, pivLen, pivLen)
+pl = ta.pivotlow(low, pivLen, pivLen)
+
+if not na(ph)
+    refHigh    := ph
+    refHighBar := bar_index - pivLen
+if not na(pl)
+    refLow    := pl
+    refLowBar := bar_index - pivLen
+
+bool brokeUp   = false
+bool brokeDown = false
+
+if not na(refHigh) and not na(refHighBar) and bar_index > refHighBar and close > refHigh
+    lastChoch    := trend == -1
+    trend        := 1
+    lastBreakBar := bar_index
+    brokeUp      := true
+    bool drawIt  = showStruct and (lastChoch ? showChoch : showBos)
+    if drawIt and (na(lastStructBar) or bar_index - lastStructBar >= minStructGap)
+        lastStructBar := bar_index
+        string txt = lastChoch ? "CHoCH ↑" : "BOS ↑"
+        label lb = label.new(bar_index, refHigh, txt, style=label.style_label_down, color=colBull,
+             textcolor=color.white, size=size.tiny)
+        array.push(sLabels, lb)
+        line ln = line.new(refHighBar, refHigh, bar_index, refHigh, color=colBull, width=2)
+        array.push(sLines, ln)
+        if array.size(sLabels) > maxStructObjs
+            label.delete(array.shift(sLabels))
+        if array.size(sLines) > maxStructObjs
+            line.delete(array.shift(sLines))
+    refHigh    := na
+    refHighBar := na
+
+if not na(refLow) and not na(refLowBar) and bar_index > refLowBar and close < refLow
+    lastChoch    := trend == 1
+    trend        := -1
+    lastBreakBar := bar_index
+    brokeDown    := true
+    bool drawIt  = showStruct and (lastChoch ? showChoch : showBos)
+    if drawIt and (na(lastStructBar) or bar_index - lastStructBar >= minStructGap)
+        lastStructBar := bar_index
+        string txt = lastChoch ? "CHoCH ↓" : "BOS ↓"
+        label lb = label.new(bar_index, refLow, txt, style=label.style_label_up, color=colBear,
+             textcolor=color.white, size=size.tiny)
+        array.push(sLabels, lb)
+        line ln = line.new(refLowBar, refLow, bar_index, refLow, color=colBear, width=2)
+        array.push(sLines, ln)
+        if array.size(sLabels) > maxStructObjs
+            label.delete(array.shift(sLabels))
+        if array.size(sLines) > maxStructObjs
+            line.delete(array.shift(sLines))
+    refLow    := na
+    refLowBar := na
+
+if not na(lastBreakBar) and (bar_index - lastBreakBar) > structValid
+    trend := 0
+
+bias = trend
+
+if not showStruct
+    if array.size(sLines) > 0
+        for i = 0 to array.size(sLines) - 1
+            line.delete(array.get(sLines, i))
+        array.clear(sLines)
+    if array.size(sLabels) > 0
+        for i = 0 to array.size(sLabels) - 1
+            label.delete(array.get(sLabels, i))
+        array.clear(sLabels)
+
+bgcolor(showBg ? (bias == 1 ? colBullBg : bias == -1 ? colBearBg : na) : na, title="پس‌زمینهٔ ساختار")
+
+// ============================ ۴) اوردربلاک ============================
+obLookback  = input.int(30, "جست‌وجوی کندل مخالف قبل از شکست (کندل)", minval=2, maxval=100, group=G_OB)
+obExtend    = input.bool(true, "کشیدن ناحیه به سمت راست", group=G_OB)
+obBorder    = input.bool(true, "خط دور ناحیه", group=G_OB)
+colObBull   = input.color(color.new(#26A69A, 0),  "رنگ اوردربلاک صعودی", group=G_OB)
+colObBullBg = input.color(color.new(#26A69A, 80), "رنگ داخل اوردربلاک صعودی", group=G_OB)
+colObBear   = input.color(color.new(#EF5350, 0),  "رنگ اوردربلاک نزولی", group=G_OB)
+colObBearBg = input.color(color.new(#EF5350, 80), "رنگ داخل اوردربلاک نزولی", group=G_OB)
+maxObBoxes  = input.int(12, "حداکثر اوردربلاک روی چارت (هر جهت)", minval=1, maxval=100, group=G_OB)
+deleteMitOb = input.bool(true, "حذف اوردربلاک وقتی قیمت از آن رد شد", group=G_OB)
+
+var float obBullTop = na
+var float obBullBot = na
+var float obBearTop = na
+var float obBearBot = na
+var box[] obBullBoxes = array.new_box()
+var box[] obBearBoxes = array.new_box()
+
+if brokeUp
+    int idx = 0
+    for i = 1 to obLookback
+        if close[i] < open[i]
+            idx := i
+            break
+    if idx > 0
+        float top = high[idx]
+        float bot = low[idx]
+        obBullTop := top
+        obBullBot := bot
+        if showOb
+            box b = box.new(bar_index - idx, top, bar_index, bot,
+                 border_color=obBorder ? colObBull : na, bgcolor=colObBullBg, border_width=1,
+                 extend=obExtend ? extend.right : extend.none)
+            array.push(obBullBoxes, b)
+            if array.size(obBullBoxes) > maxObBoxes
+                box.delete(array.shift(obBullBoxes))
+
+if brokeDown
+    int idx = 0
+    for i = 1 to obLookback
+        if close[i] > open[i]
+            idx := i
+            break
+    if idx > 0
+        float top = high[idx]
+        float bot = low[idx]
+        obBearTop := top
+        obBearBot := bot
+        if showOb
+            box b = box.new(bar_index - idx, top, bar_index, bot,
+                 border_color=obBorder ? colObBear : na, bgcolor=colObBearBg, border_width=1,
+                 extend=obExtend ? extend.right : extend.none)
+            array.push(obBearBoxes, b)
+            if array.size(obBearBoxes) > maxObBoxes
+                box.delete(array.shift(obBearBoxes))
+
+if not na(obBullBot) and close < obBullBot
+    if deleteMitOb and showOb and array.size(obBullBoxes) > 0
+        box.delete(array.pop(obBullBoxes))
+    obBullBot := na
+    obBullTop := na
+if not na(obBearTop) and close > obBearTop
+    if deleteMitOb and showOb and array.size(obBearBoxes) > 0
+        box.delete(array.pop(obBearBoxes))
+    obBearTop := na
+    obBearBot := na
+
+if not showOb
+    if array.size(obBullBoxes) > 0
+        for i = 0 to array.size(obBullBoxes) - 1
+            box.delete(array.get(obBullBoxes, i))
+        array.clear(obBullBoxes)
+    if array.size(obBearBoxes) > 0
+        for i = 0 to array.size(obBearBoxes) - 1
+            box.delete(array.get(obBearBoxes, i))
+        array.clear(obBearBoxes)
+
+// ============================ ۵) شکاف قیمتی FVG ============================
+fvgMinAtr    = input.float(0.0, "حداقل اندازهٔ شکاف = ضریب × ATR (۰ = هر شکاف)", minval=0.0, step=0.1, group=G_FVG)
+fvgExtend    = input.bool(true, "کشیدن شکاف به سمت راست", group=G_FVG)
+fvgBorder    = input.bool(false, "خط دور شکاف", group=G_FVG)
+colFvgBull   = input.color(color.new(#26A69A, 0),  "رنگ FVG صعودی", group=G_FVG)
+colFvgBullBg = input.color(color.new(#26A69A, 82), "رنگ داخل FVG صعودی", group=G_FVG)
+colFvgBear   = input.color(color.new(#EF5350, 0),  "رنگ FVG نزولی", group=G_FVG)
+colFvgBearBg = input.color(color.new(#EF5350, 82), "رنگ داخل FVG نزولی", group=G_FVG)
+maxFvgBoxes  = input.int(12, "حداکثر FVG روی چارت (هر جهت)", minval=1, maxval=100, group=G_FVG)
+deleteMitFvg = input.bool(true, "حذف FVG وقتی پر شد", group=G_FVG)
+
+var float fvgBullTop = na
+var float fvgBullBot = na
+var float fvgBearTop = na
+var float fvgBearBot = na
+var box[] fvgBullBoxes = array.new_box()
+var box[] fvgBearBoxes = array.new_box()
+
+bool newBullGap = low > high[2] and (low - high[2]) >= fvgMinAtr * atr
+bool newBearGap = high < low[2] and (low[2] - high) >= fvgMinAtr * atr
+
+if newBullGap
+    fvgBullTop := low
+    fvgBullBot := high[2]
+    if showFvg
+        box b = box.new(bar_index - 2, fvgBullTop, bar_index, fvgBullBot,
+             border_color=fvgBorder ? colFvgBull : na, bgcolor=colFvgBullBg, border_width=1,
+             extend=fvgExtend ? extend.right : extend.none)
+        array.push(fvgBullBoxes, b)
+        if array.size(fvgBullBoxes) > maxFvgBoxes
+            box.delete(array.shift(fvgBullBoxes))
+
+if newBearGap
+    fvgBearTop := low[2]
+    fvgBearBot := high
+    if showFvg
+        box b = box.new(bar_index - 2, fvgBearTop, bar_index, fvgBearBot,
+             border_color=fvgBorder ? colFvgBear : na, bgcolor=colFvgBearBg, border_width=1,
+             extend=fvgExtend ? extend.right : extend.none)
+        array.push(fvgBearBoxes, b)
+        if array.size(fvgBearBoxes) > maxFvgBoxes
+            box.delete(array.shift(fvgBearBoxes))
+
+if not na(fvgBullBot) and low <= fvgBullBot
+    if deleteMitFvg and showFvg and array.size(fvgBullBoxes) > 0
+        box.delete(array.pop(fvgBullBoxes))
+    fvgBullBot := na
+    fvgBullTop := na
+if not na(fvgBearTop) and high >= fvgBearTop
+    if deleteMitFvg and showFvg and array.size(fvgBearBoxes) > 0
+        box.delete(array.pop(fvgBearBoxes))
+    fvgBearTop := na
+    fvgBearBot := na
+
+if not showFvg
+    if array.size(fvgBullBoxes) > 0
+        for i = 0 to array.size(fvgBullBoxes) - 1
+            box.delete(array.get(fvgBullBoxes, i))
+        array.clear(fvgBullBoxes)
+    if array.size(fvgBearBoxes) > 0
+        for i = 0 to array.size(fvgBearBoxes) - 1
+            box.delete(array.get(fvgBearBoxes, i))
+        array.clear(fvgBearBoxes)
+
+// ============================ ۶) سوییپ لیکوییدیتی ============================
+sweepBack = input.int(10, "تعداد کندل قبل برای سقف/کف مرجع", minval=2, maxval=100, group=G_SWP)
+colSweepB = input.color(color.new(#26A69A, 0), "رنگ سوییپ کف", group=G_SWP)
+colSweepS = input.color(color.new(#EF5350, 0), "رنگ سوییپ سقف", group=G_SWP)
+
+priorLow  = ta.lowest(low, sweepBack)[1]
+priorHigh = ta.highest(high, sweepBack)[1]
+sweepBull = low < priorLow and close > priorLow
+sweepBear = high > priorHigh and close < priorHigh
+
+plotshape(showSweepM and sweepBull ? true : false, "سوییپ کف", shape.triangleup, location.belowbar, colSweepB, size=size.tiny)
+plotshape(showSweepM and sweepBear ? true : false, "سوییپ سقف", shape.triangledown, location.abovebar, colSweepS, size=size.tiny)
+
+// ============================ ۷) ناحیهٔ ارزان/گران ============================
+eqLookback  = input.int(50, "تعداد کندل بازهٔ تعادل", minval=10, group=G_EQ)
+showEqLines = input.bool(true, "نمایش خطوط سقف/کف/میانه", group=G_EQ)
+showEqFill  = input.bool(true, "رنگ ناحیهٔ ارزان و گران", group=G_EQ)
+colEqHi     = input.color(color.new(#EF5350, 70), "رنگ ناحیهٔ گران (Premium)", group=G_EQ)
+colEqLo     = input.color(color.new(#26A69A, 70), "رنگ ناحیهٔ ارزان (Discount)", group=G_EQ)
+
+eqHi  = ta.highest(high, eqLookback)
+eqLo  = ta.lowest(low, eqLookback)
+eqMid = (eqHi + eqLo) / 2.0
+
+plot(showEq and showEqLines ? eqHi : na,  "سقف بازه", color=color.new(color.gray, 40), linewidth=1)
+plot(showEq and showEqLines ? eqMid : na, "میانهٔ بازه (تعادل)", color=color.new(color.gray, 60), linewidth=1)
+plot(showEq and showEqLines ? eqLo : na,  "کف بازه", color=color.new(color.gray, 40), linewidth=1)
+
+pEqHi  = plot(eqHi,  "سقف بازه (پرشده)", color=color.new(color.white, 100), editable=false)
+pEqMid = plot(eqMid, "میانهٔ بازه (پرشده)", color=color.new(color.white, 100), editable=false)
+pEqLo  = plot(eqLo,  "کف بازه (پرشده)", color=color.new(color.white, 100), editable=false)
+fill(pEqHi, pEqMid, color=(showEq and showEqFill and eqHi > eqLo) ? colEqHi : na, title="ناحیهٔ گران")
+fill(pEqMid, pEqLo, color=(showEq and showEqFill and eqHi > eqLo) ? colEqLo : na, title="ناحیهٔ ارزان")
+
+// ============================ ۸) تأیید تایم‌فریم بالاتر ============================
+useHtf    = input.bool(true, "تأیید تایم‌فریم بالاتر در امتیاز", group=G_HTF)
+htfTf     = input.timeframe("60", "تایم‌فریم تأیید (۶۰ = یک‌ساعته)", group=G_HTF)
+htfWeight = input.int(5, "وزن تأیید تایم‌فریم بالاتر", minval=0, maxval=20, group=G_HTF)
+
+[htfClose, htfEmaF, htfEmaM] = request.security(syminfo.tickerid, htfTf,
+     [close, ta.ema(close, emaFLen), ta.ema(close, emaMLen)], lookahead=barmerge.lookahead_off)
+htfBull = useHtf and htfClose > htfEmaF and htfEmaF > htfEmaM
+htfBear = useHtf and htfClose < htfEmaF and htfEmaF < htfEmaM
+
+// ============================ ۹) امتیازدهی و سیگنال ============================
+rsiLen     = input.int(14, "دورهٔ RSI", minval=2, group=G_SIG)
+macdFast   = input.int(12, "MACD سریع", minval=1, group=G_SIG)
+macdSlow   = input.int(26, "MACD کند", minval=1, group=G_SIG)
+macdSigLen = input.int(9,  "MACD سیگنال", minval=1, group=G_SIG)
+volLen     = input.int(30, "دورهٔ میانگین حجم", minval=2, group=G_SIG)
+smcWeight  = input.float(1.0, "شدت امتیاز اسمارت مانی (۰٫۵ ملایم تا ۲ قوی)", minval=0.0, maxval=3.0, step=0.1, group=G_SIG)
+useSmc     = input.bool(true, "اسمارت مانی در امتیاز و فیلتر سیگنال استفاده شود", group=G_SIG)
+minConf    = input.int(60, "حداقل اطمینان نهایی (٪)", minval=0, maxval=100, group=G_SIG)
+requireBias = input.bool(true, "ورود خلاف جهت ساختار بازار رد شود", group=G_SIG)
+needZone   = input.bool(false, "ورود فقط داخل اوردربلاک یا FVG", group=G_SIG)
+reqEntry   = input.bool(true, "تأیید روند EMA سریع/میانی و RSI", group=G_SIG)
+cooldown   = input.int(5, "حداقل فاصلهٔ دو سیگنال (کندل)", minval=0, group=G_SIG)
+onlyClosed = input.bool(true, "سیگنال فقط روی کندل بسته‌شده", group=G_SIG)
+slMult     = input.float(2.0, "حد ضرر = ضریب × ATR", minval=0.1, step=0.1, group=G_SIG)
+rrMult     = input.float(1.0, "هدف = ضریب × فاصلهٔ حد ضرر", minval=0.1, step=0.1, group=G_SIG)
+slTpLen    = input.int(40, "طول خطوط ورود/حد ضرر/هدف (کندل)", minval=5, maxval=300, group=G_SIG)
+colBuyS    = input.color(color.new(#26A69A, 0), "رنگ سیگنال خرید", group=G_SIG)
+colSellS   = input.color(color.new(#EF5350, 0), "رنگ سیگنال فروش", group=G_SIG)
+
+rsi      = ta.rsi(close, rsiLen)
+[macdLine, macdSignal, macdHist] = ta.macd(close, macdFast, macdSlow, macdSigLen)
+volAvg   = ta.sma(volume, volLen)
+volRatio = volAvg > 0 ? volume / volAvg : 0.0
+hi30     = ta.highest(high, 30)
+lo30     = ta.lowest(low, 30)
+
+int bull = 0
+int bear = 0
+
+if close > emaF
+    bull += 6
+else
+    bear += 6
+if emaF > emaM
+    bull += 6
+else
+    bear += 6
+if emaM > emaS
+    bull += 6
+else
+    bear += 6
+if close > emaS
+    bull += 4
+else
+    bear += 4
+if rsi < 30
+    bull += 10
+else if rsi > 70
+    bear += 10
+else if rsi >= 55
+    bull += 5
+else if rsi <= 45
+    bear += 5
+if macdLine > macdSignal
+    bull += 8
+else
+    bear += 8
+if macdHist > macdHist[1]
+    bull += 3
+else if macdHist < macdHist[1]
+    bear += 3
+if volRatio >= 1.5
+    if close >= open
+        bull += 5
+    else
+        bear += 5
+if close >= hi30 * 0.98
+    bull += 4
+else if close <= lo30 * 1.02
+    bear += 4
+if htfBull
+    bull += htfWeight
+else if htfBear
+    bear += htfWeight
+
+int   strength = bull > bear ? bull : bear
+int   other    = bull < bear ? bull : bear
+float confD    = (float(strength) - float(other) * 0.4) / 50.0 * 100.0
+int   conf     = int(math.max(0.0, math.min(100.0, confD + 0.5)))
+int   diff     = bull - bear
+int   side     = diff >= 1 ? 1 : diff <= -1 ? -1 : 0
+
+bool inObBull   = not na(obBullBot) and close >= obBullBot - tol and close <= obBullTop + tol
+bool inObBear   = not na(obBearTop) and close >= obBearBot - tol and close <= obBearTop + tol
+bool inFvgBull  = not na(fvgBullBot) and close >= fvgBullBot - tol and close <= fvgBullTop + tol
+bool inFvgBear  = not na(fvgBearTop) and close >= fvgBearBot - tol and close <= fvgBearTop + tol
+bool inDiscount = eqHi > eqLo and close < eqMid
+bool inPremium  = eqHi > eqLo and close > eqMid
+
+int smcBase = 0
+if bias != 0 and side != 0
+    smcBase += (bias == side ? 8 : -15)
+if side == 1
+    if inObBull
+        smcBase += 5
+    if inFvgBull
+        smcBase += 4
+    if sweepBull
+        smcBase += 4
+    if inDiscount
+        smcBase += 3
+else if side == -1
+    if inObBear
+        smcBase += 5
+    if inFvgBear
+        smcBase += 4
+    if sweepBear
+        smcBase += 4
+    if inPremium
+        smcBase += 3
+
+int smcBonus = useSmc ? int(math.max(-20.0, math.min(20.0, float(smcBase) * smcWeight))) : 0
+int adjConf  = int(math.max(0.0, math.min(100.0, float(conf + smcBonus))))
+
+bool entryOkBuy  = not reqEntry or (close > emaF and emaF > emaM and rsi < 75)
+bool entryOkSell = not reqEntry or (close < emaF and emaF < emaM and rsi > 25)
+bool zoneOkBuy   = not needZone or inObBull or inFvgBull
+bool zoneOkSell  = not needZone or inObBear or inFvgBear
+bool biasOkBuy   = not requireBias or bias != -1
+bool biasOkSell  = not requireBias or bias != 1
+
+var int lastSigBar = na
+bool canSig = na(lastSigBar) or (bar_index - lastSigBar) >= cooldown
+
+bool buySig   = side == 1 and adjConf >= minConf and entryOkBuy and zoneOkBuy and biasOkBuy
+bool sellSig  = side == -1 and adjConf >= minConf and entryOkSell and zoneOkSell and biasOkSell
+bool buyFire  = buySig and canSig and (not onlyClosed or barstate.isconfirmed)
+bool sellFire = sellSig and canSig and (not onlyClosed or barstate.isconfirmed)
+
+if buyFire or sellFire
+    lastSigBar := bar_index
+
+plotshape(showSignal and buyFire ? true : false, "سیگنال خرید", shape.triangleup,
+     location.belowbar, colBuyS, size=size.small, text="خرید", textcolor=colBuyS)
+plotshape(showSignal and sellFire ? true : false, "سیگنال فروش", shape.triangledown,
+     location.abovebar, colSellS, size=size.small, text="فروش", textcolor=colSellS)
+
+alertcondition(buyFire, "سیگنال خرید VahidSM", "Vahid Smart Money: سیگنال خرید روی {{ticker}} ({{interval}}) — قیمت {{close}}")
+alertcondition(sellFire, "سیگنال فروش VahidSM", "Vahid Smart Money: سیگنال فروش روی {{ticker}} ({{interval}}) — قیمت {{close}}")
+
+// ============================ خطوط ورود / حد ضرر / هدف ============================
+var float sigEntry = na
+var float sigSL    = na
+var float sigTP    = na
+var int   sigDir   = 0
+var line  lnEntry  = na
+var line  lnSL     = na
+var line  lnTP     = na
+var label lbEntry  = na
+
+if buyFire
+    sigEntry := close
+    sigSL    := close - slMult * atr
+    sigTP    := close + rrMult * slMult * atr
+    sigDir   := 1
+if sellFire
+    sigEntry := close
+    sigSL    := close + slMult * atr
+    sigTP    := close - rrMult * slMult * atr
+    sigDir   := -1
+
+if (buyFire or sellFire) and showSlTp
+    if not na(lnEntry)
+        line.delete(lnEntry)
+    if not na(lnSL)
+        line.delete(lnSL)
+    if not na(lnTP)
+        line.delete(lnTP)
+    if not na(lbEntry)
+        label.delete(lbEntry)
+    lnEntry := line.new(bar_index, sigEntry, bar_index + slTpLen, sigEntry, color=color.new(color.gray, 20), width=1, style=line.style_dashed)
+    lnSL    := line.new(bar_index, sigSL, bar_index + slTpLen, sigSL, color=colSellS, width=2, style=line.style_solid)
+    lnTP    := line.new(bar_index, sigTP, bar_index + slTpLen, sigTP, color=colBuyS, width=2, style=line.style_solid)
+    lbEntry := label.new(bar_index + slTpLen, sigEntry, "ورود", style=label.style_label_left,
+         color=sigDir == 1 ? color.new(#26A69A, 30) : color.new(#EF5350, 30), textcolor=color.white, size=size.tiny)
+
+if not showSlTp
+    if not na(lnEntry)
+        line.delete(lnEntry)
+        lnEntry := na
+    if not na(lnSL)
+        line.delete(lnSL)
+        lnSL := na
+    if not na(lnTP)
+        line.delete(lnTP)
+        lnTP := na
+    if not na(lbEntry)
+        label.delete(lbEntry)
+        lbEntry := na
+
+// ============================ ۱۰) جدول وضعیت ============================
+showTable = input.bool(true, "نمایش جدول وضعیت", group=G_TBL)
+tblPosIn  = input.string("بالا راست", "جایگاه جدول", options=["بالا راست", "بالا چپ", "پایین راست", "پایین چپ"], group=G_TBL)
+tblSizeIn = input.string("کوچک", "اندازهٔ متن جدول", options=["کوچک", "متوسط", "بزرگ"], group=G_TBL)
+tblBg     = input.color(color.new(#131722, 20), "رنگ پس‌زمینهٔ جدول", group=G_TBL)
+tblText   = input.color(color.new(#E0E0E0, 0),  "رنگ متن جدول", group=G_TBL)
+
+tblPos  = tblPosIn == "بالا راست" ? position.top_right : tblPosIn == "بالا چپ" ? position.top_left : tblPosIn == "پایین راست" ? position.bottom_right : position.bottom_left
+tblSize = tblSizeIn == "کوچک" ? size.small : tblSizeIn == "متوسط" ? size.normal : size.large
+
+var table infoTbl = table.new(tblPos, 2, 9, bgcolor=tblBg, border_color=color.new(color.gray, 60),
+     border_width=1, frame_color=color.new(color.gray, 60), frame_width=1)
+
+string strBias = bias == 1 ? "صعودی" : bias == -1 ? "نزولی" : "خنثی"
+string strSig  = buyFire ? "خرید" : sellFire ? "فروش" : side == 1 ? "خرید (تأیید نشد)" : side == -1 ? "فروش (تأیید نشد)" : "صبر"
+
+string smcTxt = "۰٪ (خنثی)"
+if smcBonus != 0
+    smcTxt := (smcBonus > 0 ? "+" : "") + str.tostring(smcBonus) + "٪"
+    if (side == 1 and inObBull) or (side == -1 and inObBear)
+        smcTxt += " OB"
+    if (side == 1 and inFvgBull) or (side == -1 and inFvgBear)
+        smcTxt += " FVG"
+    if (side == 1 and sweepBull) or (side == -1 and sweepBear)
+        smcTxt += " سوییپ"
+    if (side == 1 and inDiscount) or (side == -1 and inPremium)
+        smcTxt += side == 1 ? " Discount" : " Premium"
+
+if showTable and barstate.islast
+    table.cell(infoTbl, 0, 0, "وضعیت", text_color=tblText, text_size=tblSize, text_halign=text.align_right)
+    table.cell(infoTbl, 1, 0, strSig, text_color=buyFire ? colBuyS : sellFire ? colSellS : tblText, text_size=tblSize, text_halign=text.align_left)
+    table.cell(infoTbl, 0, 1, "ساختار بازار", text_color=tblText, text_size=tblSize, text_halign=text.align_right)
+    table.cell(infoTbl, 1, 1, strBias + (lastChoch ? " (CHoCH)" : ""), text_color=bias == 1 ? colBull : bias == -1 ? colBear : tblText, text_size=tblSize, text_halign=text.align_left)
+    table.cell(infoTbl, 0, 2, "امتیاز پایه", text_color=tblText, text_size=tblSize, text_halign=text.align_right)
+    table.cell(infoTbl, 1, 2, str.tostring(conf) + "٪", text_color=tblText, text_size=tblSize, text_halign=text.align_left)
+    table.cell(infoTbl, 0, 3, "اسمارت مانی", text_color=tblText, text_size=tblSize, text_halign=text.align_right)
+    table.cell(infoTbl, 1, 3, smcTxt, text_color=smcBonus > 0 ? colBull : smcBonus < 0 ? colBear : tblText, text_size=tblSize, text_halign=text.align_left)
+    table.cell(infoTbl, 0, 4, "اطمینان نهایی", text_color=tblText, text_size=tblSize, text_halign=text.align_right)
+    table.cell(infoTbl, 1, 4, str.tostring(adjConf) + "٪ / حداقل " + str.tostring(minConf) + "٪", text_color=adjConf >= minConf ? colBull : colBear, text_size=tblSize, text_halign=text.align_left)
+    table.cell(infoTbl, 0, 5, "RSI", text_color=tblText, text_size=tblSize, text_halign=text.align_right)
+    table.cell(infoTbl, 1, 5, str.tostring(rsi, "#.#"), text_color=tblText, text_size=tblSize, text_halign=text.align_left)
+    table.cell(infoTbl, 0, 6, "ATR", text_color=tblText, text_size=tblSize, text_halign=text.align_right)
+    table.cell(infoTbl, 1, 6, str.tostring(atr, format.mintick), text_color=tblText, text_size=tblSize, text_halign=text.align_left)
+    table.cell(infoTbl, 0, 7, "ورود / حد ضرر", text_color=tblText, text_size=tblSize, text_halign=text.align_right)
+    table.cell(infoTbl, 1, 7, na(sigEntry) ? "—" : str.tostring(sigEntry, format.mintick) + " / " + str.tostring(sigSL, format.mintick), text_color=tblText, text_size=tblSize, text_halign=text.align_left)
+    table.cell(infoTbl, 0, 8, "هدف", text_color=tblText, text_size=tblSize, text_halign=text.align_right)
+    table.cell(infoTbl, 1, 8, na(sigTP) ? "—" : str.tostring(sigTP, format.mintick), text_color=tblText, text_size=tblSize, text_halign=text.align_left)
+else if not showTable
+    table.clear(infoTbl, 0, 0)
